@@ -50,6 +50,13 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
         "",
         f"> **Template Gate:** `{meta.get('template_id', 'ga_launch')}` | **Execution Mode:** `{meta.get('mode', 'offline')}` | **Generated:** `{meta.get('generated_at', '')}`",
         "",
+    ]
+    if meta.get("mode") == "offline":
+        lines.extend([
+            "> **Offline Mode Notice:** Findings combine real static/HTTP/Playwright collector evidence (when available) with deterministic checks. For deep PM, UX, user-archetype, and adversarial code review, run with `--mode handoff` (inside your AI agent) or `--mode api`.",
+            "",
+        ])
+    lines.extend([
         "## 1. Executive Verdict",
         "",
         "| Metric | Value |",
@@ -67,7 +74,7 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
         "",
         "| Perspective | Score | Verdict | P0 | P1 | P2 | P3 |",
         "|---|---:|---|---:|---:|---:|---:|",
-    ]
+    ])
 
     for pov in ALL_PERSPECTIVES:
         rep = report.get("perspectives", {}).get(pov)
@@ -149,6 +156,21 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
             ])
     else:
         lines.extend(["No conflicting trade-offs detected.", ""])
+
+    r_sum = report.get("refuter_summary") or {}
+    k_list = report.get("refuter_kill_list") or []
+    if r_sum.get("checked"):
+        lines.extend([
+            "### Adversarial Refuter Kill List",
+            "",
+            f"- **Checked:** {r_sum.get('checked', 0)} · **Killed:** {r_sum.get('killed', 0)} · **Downgraded:** {r_sum.get('downgraded', 0)} · **Kept:** {r_sum.get('kept', 0)}",
+            "",
+        ])
+        for k in k_list:
+            lines.append(f"- **KILLED `{k.get('id')}`** (`{k.get('severity')}`, {PERSPECTIVE_LABELS.get(k.get('perspective', ''), k.get('perspective', ''))}): {k.get('title')} — {k.get('reason')}")
+        if not k_list:
+            lines.append("- No findings disproved/killed in this pass.")
+        lines.append("")
 
     lines.extend(["## 5. Perspective-by-Perspective Deep Reviews", ""])
     for pov in ALL_PERSPECTIVES:
@@ -407,6 +429,31 @@ def compile_html_report(
         for t in report.get("tensions", [])
     ) or "<p class='muted'>No cross-perspective tensions flagged.</p>"
 
+    r_sum = report.get("refuter_summary") or {}
+    k_list = report.get("refuter_kill_list") or []
+    refuter_html = ""
+    if r_sum.get("checked"):
+        k_rows = "".join(
+            f'<li><span class="sev sev-{_esc(k.get("severity", "P2"))}">{_esc(k.get("severity", "P2"))}</span> '
+            f'<code>{_esc(k.get("id"))}</code> <b>{_esc(k.get("title"))}</b> '
+            f'<span class="muted">({ _esc(PERSPECTIVE_LABELS.get(k.get("perspective", ""), k.get("perspective", ""))) })</span> — {_esc(k.get("reason"))}</li>'
+            for k in k_list
+        )
+        refuter_html = (
+            f'<section><h2>Adversarial Refuter Kill List ({len(k_list)} disproved / {r_sum.get("checked", 0)} checked)</h2>'
+            f'<p class="muted">Killed: <b>{r_sum.get("killed", 0)}</b> · Downgraded: <b>{r_sum.get("downgraded", 0)}</b> · Kept: <b>{r_sum.get("kept", 0)}</b></p>'
+            f'<details {"open" if k_list else ""}><summary style="cursor:pointer;font-weight:600;color:#2563eb;margin-bottom:.5rem">Show / hide disproved findings</summary>'
+            f'<ul>{k_rows or "<li class=muted>No findings disproved/killed in this pass.</li>"}</ul></details></section>'
+        )
+
+    offline_banner_html = (
+        '<div class="callout callout-amber" style="margin-top:1rem"><b>Offline Mode:</b> '
+        'Findings combine real static/HTTP/Playwright collector hits with deterministic checks. '
+        'Run with <code>--mode handoff</code> (your AI agent) or <code>--mode api</code> for deep PM, UX, user-archetype, and adversarial code review.</div>'
+        if meta.get("mode") == "offline"
+        else ""
+    )
+
     trace_rows = "".join(
         f'<tr><td><code>{_esc(r.get("requirement_id"))}</code></td><td>{_esc(r.get("priority"))}</td>'
         f'<td>{_esc(r.get("title"))}</td><td>{_esc(", ".join(r.get("flow_ids", [])) or "—")}</td>'
@@ -548,6 +595,7 @@ def compile_html_report(
     <div class="kpi"><div class="lbl">Tensions Found</div><div class="val">{len(report.get('tensions', []))}</div></div>
   </div>
   <p class="muted">{_esc(verdict.get('rationale', ''))}</p>
+  {offline_banner_html}
 
   <section><h2>Perspective Scorecards (0–10)</h2>
     <div class="pov-grid">{pov_grid_html}</div>
@@ -578,6 +626,7 @@ def compile_html_report(
   </section>
 
   <section><h2>Inter-Perspective Tensions &amp; Trade-Offs</h2>{tensions_html}</section>
+  {refuter_html}
 
   <section><h2>Requirements Traceability Matrix</h2>
     <table><thead><tr><th>Req</th><th>Priority</th><th>Title</th><th>Flows</th><th>Findings</th><th>Highest Sev</th><th>Status</th></tr></thead>

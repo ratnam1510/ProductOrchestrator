@@ -115,7 +115,12 @@ def scan_codebase_repo(
             for sev, kind, label, pattern, exts in _RISK_PATTERNS:
                 if exts is not None and suffix not in exts:
                     continue
-                if pattern.search(line):
+                m = pattern.search(line)
+                if m:
+                    # Skip backtick-quoted documentation/rule labels (e.g. "uses `shell=True`")
+                    if kind in {"command_injection", "tls_disabled", "xss_sink", "code_execution"}:
+                        if re.search(rf"`[^`]*{re.escape(m.group(0))}[^`]*`", line):
+                            continue
                     # Redact matched secret values in evidence output!
                     preview = line.strip()[:120]
                     if kind == "secret_exposure":

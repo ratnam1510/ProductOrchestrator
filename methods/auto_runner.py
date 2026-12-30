@@ -250,6 +250,7 @@ def format_terminal_summary(result: Dict[str, Any], report: Dict[str, Any]) -> s
         for p in short
         if p in perspectives
     )
+    r_sum = report.get("refuter_summary") or {}
     lines = [
         f"=== ProductOrchestra: {meta.get('product_name', 'Product')} ===",
         f"Target type : {result.get('target_type', 'dossier')}  |  Gate: {meta.get('template_id')}  |  Mode: {meta.get('mode')}",
@@ -258,6 +259,18 @@ def format_terminal_summary(result: Dict[str, Any], report: Dict[str, Any]) -> s
         f"Findings    : {verdict.get('total_canonical_findings')} canonical (P0={sev.get('P0', 0)}, P1={sev.get('P1', 0)}, P2={sev.get('P2', 0)}, P3={sev.get('P3', 0)})",
         f"Evidence    : verified={ver.get('verified_evidence', 0)}, dossier_gap={ver.get('dossier_gap', 0)}, needs_check={ver.get('hypothesis_needs_verification', 0)}",
     ]
+    if r_sum.get("checked"):
+        lines.append(
+            f"Refuter     : {r_sum['checked']} checked -> {r_sum.get('killed', 0)} killed, {r_sum.get('downgraded', 0)} downgraded, {r_sum.get('kept', 0)} kept"
+        )
+    if meta.get("mode") == "offline":
+        lines.append(
+            "Note        : offline mode uses real collector hits (scanner/prober/Playwright) + deterministic rules; use --mode handoff or --mode api for deep PM/UX/code reasoning."
+        )
+    if report.get("refuter_kill_list"):
+        lines.append("\nRefuter Kill List:")
+        for k in report["refuter_kill_list"][:6]:
+            lines.append(f"  - KILLED [{k['id']}] {k['title']} ({k['reason']})")
     if verdict.get("blockers"):
         lines.append("\nRelease Blockers (P0):")
         for b in verdict["blockers"][:8]:

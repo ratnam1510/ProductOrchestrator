@@ -3,21 +3,21 @@
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 
-"""Step 4: CalibrationRefinementAgent (mirrors PaperOrchestra's ContentRefinementAgent).
+"""Step 4: Adversarial Refuter Pass + Gate/Format Audit.
 
-Executes the iterative quality loop with PaperOrchestra's signature monotonic gate:
-  - Overall score increased       -> ACCEPTED_SCORE_INCREASE (keep & continue)
-  - Overall same, gain >= drop    -> ACCEPTED_NEUTRAL_IMPROVEMENT (keep & continue)
-  - Overall decreased             -> REJECTED_SCORE_DECREASE (revert & stop)
-  - Overall same, drop > gain     -> REJECTED_DEGRADATION (revert & stop)
+Replaces the old zero-lift self-refinement loop with a fresh adversarial refuter
+per canonical finding whose sole job is to try to DISPROVE the finding against
+real code/evidence and emit a transparent kill list (`KILL` / `DOWNGRADE` / `KEEP`).
 
-Followed by a dedicated Formatting & Gate-Invariant Audit pass.
+Legacy helpers `_enrich_report_offline` and `_compare_scores` are retained for
+backward compatibility with existing tests/imports.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -32,9 +32,17 @@ from autoraters.release_board_review import (
     perform_release_board_review,
 )
 from methods.prompts.format_audit_agent import FORMAT_AUDIT_SYSTEM_PROMPT
-from methods.prompts.refinement_agent import REFINEMENT_AGENT_SYSTEM_PROMPT
+from methods.prompts.refinement_agent import (
+    REFINEMENT_AGENT_SYSTEM_PROMPT,
+    REFUTER_SYSTEM_PROMPT,
+)
 from schemas.contracts import REVIEW_AXES, SEVERITIES, SEVERITY_LABELS
-from utils.common_utils import write_json_file, write_text_file
+from utils.common_utils import (
+    combined_dossier_text,
+    load_json_file,
+    write_json_file,
+    write_text_file,
+)
 from utils.json_utils import parse_worklog_and_payload
 from utils.llm_backend_utils import call_llm
 
@@ -373,6 +381,264 @@ def _format_and_gate_audit(
     }
 
 
+_SEVERITY_RANK: Dict[str, int] = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+_RAW_COLLECTOR_FILES = {
+    "repo_scan_findings.json",
+    "repo_scan_report.md",
+    "http_probe_results.json",
+    "http_probe_report.md",
+    "browser_capture.json",
+}
+
+
+def _collect_evidence_excerpt(
+    finding: Dict[str, Any],
+    dossier: Optional[Dict[str, Any]],
+    max_chars: int = 3500,
+) -> str:
+    """Gather targeted evidence snippets for one candidate finding without anchor bias."""
+    if not dossier:
+        return "(No dossier context provided.)"
+    chunks: List[str] = []
+    refs = finding.get("evidence_refs", [])
+    root = Path(dossier.get("root", "."))
+    for ref in refs[:4]:
+        p = root / ref
+        if p.exists() and p.is_file() and p.stat().st_size <= 200_000:
+            chunks.append(f"=== {ref} ===\n{p.read_text(encoding='utf-8', errors='replace')[:1400]}")
+    if not chunks:
+        chunks.append(combined_dossier_text(dossier, max_chars=max_chars))
+    return "\n\n".join(chunks)[:max_chars]
+
+
+def _refute_one_offline(
+    finding: Dict[str, Any],
+    dossier: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Deterministic falsifiability check: kills metadata FPs & negated claims; downgrades weak P0/P1."""
+    fid = str(finding.get("id", ""))
+    sev = str(finding.get("severity", "P2"))
+    tags = set(finding.get("tags", []))
+    refs = [str(r) for r in finding.get("evidence_refs", [])]
+    title_low = f"{finding.get('title', '')} {finding.get('description', '')}".lower()
+
+    # Never kill explicit coverage-gap fallback markers (protects sparse-dossier BLOCK invariant)
+    if finding.get("is_fallback"):
+        return {"finding_id": fid, "verdict": "KEEP", "new_severity": sev, "reason": "Coverage-gap marker preserved.", "evidence_cited": refs[:2]}
+
+    # 1. Kill canned non-collector findings whose ONLY evidence is raw collector JSON/report metadata
+    is_collector = "source:collector" in tags
+    if not is_collector and refs and all(Path(r).name in _RAW_COLLECTOR_FILES for r in refs):
+        return {
+            "finding_id": fid,
+            "verdict": "KILL",
+            "new_severity": sev,
+            "reason": "Disproved: canned rule cited only raw collector metadata/JSON keys rather than verified product evidence.",
+            "evidence_cited": refs[:2],
+        }
+
+    # 2. Kill JS RegExp.exec() false positives if ever surfaced from stale scan output
+    if "code_execution" in tags and ".exec(" in finding.get("description", "") and "child_process" not in finding.get("description", "") and ".py:" not in finding.get("description", ""):
+        return {
+            "finding_id": fid,
+            "verdict": "KILL",
+            "new_severity": sev,
+            "reason": "Disproved: JS/TS method `.exec()` is typically `RegExp.exec()`, not dynamic code execution.",
+            "evidence_cited": refs[:2],
+        }
+
+    # 3. Kill backend/auth/webhook/LLM claims explicitly contradicted by minimal-surface declarations
+    if dossier and not is_collector:
+        docs_low = " ".join(dossier.get("docs", {}).values()).lower()
+        if any(p in docs_low for p in ("zero backend", "no backend", "static site", "no accounts", "zero accounts")):
+            if any(w in title_low for w in ("cross-tenant", "rbac", "idor", "webhook", "ssrf", "prompt injection", "db migration")):
+                return {
+                    "finding_id": fid,
+                    "verdict": "KILL",
+                    "new_severity": sev,
+                    "reason": "Disproved: dossier declares zero backend/auth surface, making this defect class inapplicable.",
+                    "evidence_cited": ["product_brief.md"],
+                }
+
+    # 4. Downgrade unverified low-confidence P0/P1 claims (keep P2/P3 as-is)
+    if (
+        not is_collector
+        and sev in {"P0", "P1"}
+        and finding.get("verification_status") == "hypothesis_needs_verification"
+        and finding.get("confidence") == "low"
+    ):
+        new_sev = "P2"
+        return {
+            "finding_id": fid,
+            "verdict": "DOWNGRADE",
+            "new_severity": new_sev,
+            "reason": "Overstated: low-confidence hypothesis without verified evidence downgraded from " + sev + " to P2.",
+            "evidence_cited": refs[:2],
+        }
+
+    return {
+        "finding_id": fid,
+        "verdict": "KEEP",
+        "new_severity": sev,
+        "reason": "Survived deterministic falsifiability check.",
+        "evidence_cited": refs[:2],
+    }
+
+
+def _refute_one_llm(
+    finding: Dict[str, Any],
+    dossier: Optional[Dict[str, Any]],
+    model_name: str,
+    provider: Optional[str],
+) -> Dict[str, Any]:
+    """Run a fresh, isolated adversarial LLM refuter against ONE finding."""
+    fid = str(finding.get("id", ""))
+    sev = str(finding.get("severity", "P2"))
+    excerpt = _collect_evidence_excerpt(finding, dossier)
+    prompt = (
+        f"CANDIDATE FINDING TO DISPROVE:\n```json\n"
+        f"{json.dumps({k: finding.get(k) for k in ('id', 'perspective', 'severity', 'category', 'title', 'description', 'expected', 'actual', 'evidence_refs', 'verification_status', 'confidence')}, indent=2)}\n```\n\n"
+        f"REAL EVIDENCE / CODE EXCERPTS:\n{excerpt}\n"
+    )
+    try:
+        res = call_llm(
+            prompt=prompt,
+            model_name=model_name,
+            system_instruction=REFUTER_SYSTEM_PROMPT,
+            temperature=0.0,
+            provider=provider,
+            return_json=True,
+        )
+        parsed = res.get("parsed_response") or {}
+        verdict = str(parsed.get("verdict", "KEEP")).upper()
+        if verdict not in {"KILL", "DOWNGRADE", "KEEP"}:
+            verdict = "KEEP"
+        new_sev = str(parsed.get("new_severity", sev)).upper()
+        if new_sev not in _SEVERITY_RANK:
+            new_sev = sev
+        if verdict == "DOWNGRADE" and _SEVERITY_RANK[new_sev] <= _SEVERITY_RANK.get(sev, 2):
+            new_sev = SEVERITIES[min(3, _SEVERITY_RANK.get(sev, 2) + 1)]
+        return {
+            "finding_id": fid,
+            "verdict": verdict,
+            "new_severity": new_sev if verdict == "DOWNGRADE" else sev,
+            "reason": str(parsed.get("reason") or "Reviewed by adversarial refuter."),
+            "evidence_cited": [str(x) for x in parsed.get("evidence_cited", [])] if isinstance(parsed.get("evidence_cited"), list) else [],
+        }
+    except Exception as exc:
+        # Never silently delete a real defect on transient refuter failure
+        return {
+            "finding_id": fid,
+            "verdict": "KEEP",
+            "new_severity": sev,
+            "reason": f"Refuter call failed ({exc}); kept conservatively.",
+            "evidence_cited": [],
+        }
+
+
+def run_adversarial_refuter_pass(
+    canonical_findings: List[Dict[str, Any]],
+    dossier: Optional[Dict[str, Any]] = None,
+    mode: str = "offline",
+    model_name: str = "gemini-2.5-pro",
+    provider: Optional[str] = None,
+    max_workers: int = 4,
+    handoff_dir: Optional[str | Path] = None,
+    max_handoff_prompts: int = 40,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Run a fresh adversarial refuter per active canonical finding and return kill list."""
+    active = [copy.deepcopy(f) for f in canonical_findings if not f.get("duplicate_of")]
+    dupes = [copy.deepcopy(f) for f in canonical_findings if f.get("duplicate_of")]
+
+    verdicts: Dict[str, Dict[str, Any]] = {}
+    if mode == "api":
+        with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(active) or 1))) as ex:
+            futs = {
+                ex.submit(_refute_one_llm, f, dossier, model_name, provider): f["id"]
+                for f in active
+            }
+            for fut in as_completed(futs):
+                fid = futs[fut]
+                verdicts[fid] = fut.result()
+    elif mode == "handoff" and handoff_dir is not None:
+        h_dir = Path(handoff_dir)
+        h_dir.mkdir(parents=True, exist_ok=True)
+        for idx, f in enumerate(active):
+            fid = str(f["id"])
+            safe_fid = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in fid)
+            resp_path = h_dir / f"refuter_{safe_fid}_response.json"
+            if idx < max_handoff_prompts:
+                excerpt = _collect_evidence_excerpt(f, dossier)
+                prompt_text = (
+                    f"# SYSTEM\n\n{REFUTER_SYSTEM_PROMPT}\n\n# USER\n\n"
+                    f"CANDIDATE FINDING TO DISPROVE:\n```json\n{json.dumps(f, indent=2)}\n```\n\n"
+                    f"REAL EVIDENCE / CODE EXCERPTS:\n{excerpt}\n"
+                )
+                write_text_file(h_dir / f"refuter_{safe_fid}_prompt.md", prompt_text)
+            if resp_path.exists():
+                parsed = load_json_file(resp_path, default={})
+                v = str(parsed.get("verdict", "KEEP")).upper()
+                if v not in {"KILL", "DOWNGRADE", "KEEP"}:
+                    v = "KEEP"
+                ns = str(parsed.get("new_severity", f.get("severity", "P2"))).upper()
+                if ns not in _SEVERITY_RANK:
+                    ns = f.get("severity", "P2")
+                verdicts[fid] = {
+                    "finding_id": fid,
+                    "verdict": v,
+                    "new_severity": ns,
+                    "reason": str(parsed.get("reason") or "External adversarial refuter verdict."),
+                    "evidence_cited": parsed.get("evidence_cited", []) if isinstance(parsed.get("evidence_cited"), list) else [],
+                }
+            else:
+                verdicts[fid] = _refute_one_offline(f, dossier)
+    else:
+        for f in active:
+            verdicts[f["id"]] = _refute_one_offline(f, dossier)
+
+    surviving: List[Dict[str, Any]] = []
+    kill_list: List[Dict[str, Any]] = []
+    refuter_log: List[Dict[str, Any]] = []
+    downgraded = 0
+
+    for f in active:
+        fid = f["id"]
+        v = verdicts.get(fid, {"finding_id": fid, "verdict": "KEEP", "new_severity": f.get("severity", "P2"), "reason": "No verdict returned.", "evidence_cited": []})
+        if v["verdict"] == "KILL":
+            kill_list.append(
+                {
+                    "id": fid,
+                    "perspective": f.get("perspective", ""),
+                    "severity": f.get("severity", "P2"),
+                    "title": f.get("title", ""),
+                    "reason": v["reason"],
+                    "evidence_cited": v.get("evidence_cited", []),
+                }
+            )
+            refuter_log.append({"id": fid, "verdict": "KILL", "from_severity": f.get("severity"), "to_severity": None, "reason": v["reason"]})
+        elif v["verdict"] == "DOWNGRADE" and _SEVERITY_RANK.get(v["new_severity"], 2) > _SEVERITY_RANK.get(f.get("severity", "P2"), 2):
+            old_sev = f.get("severity", "P2")
+            f["severity"] = v["new_severity"]
+            f["refuter_note"] = f"Downgraded {old_sev}→{v['new_severity']}: {v['reason']}"
+            downgraded += 1
+            surviving.append(f)
+            refuter_log.append({"id": fid, "verdict": "DOWNGRADE", "from_severity": old_sev, "to_severity": v["new_severity"], "reason": v["reason"]})
+        else:
+            surviving.append(f)
+            refuter_log.append({"id": fid, "verdict": "KEEP", "from_severity": f.get("severity"), "to_severity": f.get("severity"), "reason": v["reason"]})
+
+    # Drop any duplicate link pointing at a killed canonical lead
+    killed_ids = {k["id"] for k in kill_list}
+    kept_dupes = [d for d in dupes if d.get("duplicate_of") not in killed_ids]
+    summary = {
+        "checked": len(active),
+        "killed": len(kill_list),
+        "downgraded": downgraded,
+        "kept": len(surviving),
+    }
+    return surviving + kept_dupes, kill_list, refuter_log, summary
+
+
 class CalibrationRefinementAgent:
     def __init__(
         self,
@@ -398,6 +664,8 @@ class CalibrationRefinementAgent:
         checklist: Optional[Dict[str, Any]] = None,
         template_md: str = "",
         handoff_dir: Optional[str | Path] = None,
+        dossier: Optional[Dict[str, Any]] = None,
+        max_workers: int = 4,
     ) -> Dict[str, Any]:
         out = Path(work_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -421,101 +689,69 @@ class CalibrationRefinementAgent:
             "dedup_stats": dedup_stats,
             "tensions": tensions,
             "traceability_matrix": traceability,
+            "refuter_kill_list": [],
+            "refuter_log": [],
+            "refuter_summary": {"checked": 0, "killed": 0, "downgraded": 0, "kept": len([f for f in canonical_findings if not f.get("duplicate_of")])},
             "review_history": [],
         }
 
         # Step 4.0: Baseline ReleaseBoardReview (v0)
-        current_review = perform_release_board_review(
+        v0_review = perform_release_board_review(
             current_report,
             standards_map,
             rubric=rubric,
             valid_source_refs=valid_source_refs,
-            mode=self.mode,
+            mode="offline",
             model_name=self.model_name,
             provider=self.provider,
         )
-        write_json_file(out / "peer_reviews" / "review_v0.json", current_review)
+        write_json_file(out / "peer_reviews" / "review_v0.json", v0_review)
         current_report["review_history"].append(
             {
                 "label": "v0",
                 "round": 0,
-                "overall": float(current_review.get("Overall", 0)),
-                "decision": current_review.get("Decision"),
+                "overall": float(v0_review.get("Overall", 0)),
+                "decision": v0_review.get("Decision"),
                 "outcome": "BASELINE",
-                "worklog": {"actions_taken": ["Initial ensemble ReleaseBoardReview baseline."]},
+                "worklog": {"actions_taken": ["Pre-refuter baseline scorecard."]},
             }
         )
 
-        # Emit refinement handoff prompt when running in handoff mode
-        if self.mode == "handoff" and handoff_dir is not None:
-            h_prompt = (
-                f"# SYSTEM\n\n{REFINEMENT_AGENT_SYSTEM_PROMPT}\n\n# USER\n\n"
-                f"REVIEW FEEDBACK:\n```json\n{json.dumps(current_review, indent=2)}\n```\n\n"
-                f"ALLOWED STANDARD IDS:\n{json.dumps(sorted(standards_map.keys()))}\n\n"
-                f"CANONICAL FINDINGS:\n```json\n{json.dumps([f for f in current_report['canonical_findings'] if not f.get('duplicate_of')], indent=2)[:28000]}\n```\n"
+        # Step 4.1: Fresh Adversarial Refuter Pass per finding (unless ablated via max_reflections=0)
+        current_review = v0_review
+        if self.max_reflections > 0:
+            refuted_findings, kill_list, refuter_log, refuter_summary = run_adversarial_refuter_pass(
+                canonical_findings=current_report["canonical_findings"],
+                dossier=dossier,
+                mode=self.mode,
+                model_name=self.model_name,
+                provider=self.provider,
+                max_workers=max_workers,
+                handoff_dir=handoff_dir,
             )
-            write_text_file(Path(handoff_dir) / "refinement_prompt.md", h_prompt)
+            current_report["canonical_findings"] = refuted_findings
+            current_report["refuter_kill_list"] = kill_list
+            current_report["refuter_log"] = refuter_log
+            current_report["refuter_summary"] = refuter_summary
+            current_report["tensions"] = detect_inter_perspective_tensions(refuted_findings)
+            current_report["traceability_matrix"] = build_traceability_matrix(test_plan, refuted_findings)
 
-        # Step 4.1..N: Monotonic Iterative Refinement Loop
-        for i in range(self.max_reflections):
-            round_num = i + 1
-            if self.mode == "api":
-                active_cf = [f for f in current_report["canonical_findings"] if not f.get("duplicate_of")]
-                compact_cf = [
-                    {
-                        "id": f.get("id"),
-                        "perspective": f.get("perspective"),
-                        "severity": f.get("severity"),
-                        "category": f.get("category"),
-                        "title": f.get("title"),
-                        "verification_status": f.get("verification_status"),
-                        "evidence_refs": f.get("evidence_refs", []),
-                        "standard_refs": f.get("standard_refs", []),
-                        "flow_ids": f.get("flow_ids", []),
-                        "requirement_ids": f.get("requirement_ids", []),
-                        "owner_role": f.get("owner_role"),
-                        "effort": f.get("effort"),
-                        "automation_hint": f.get("automation_hint", ""),
-                        "repro_steps": f.get("repro_steps", [])[:4],
-                        "recommendation": f.get("recommendation", ""),
-                    }
-                    for f in active_cf
-                ]
-                prompt = (
-                    f"REFLECTION ITERATION {round_num}.\n\n"
-                    f"REVIEW FEEDBACK:\n```json\n{json.dumps(current_review, indent=2)}\n```\n\n"
-                    f"ALLOWED STANDARD IDS:\n{json.dumps(sorted(standards_map.keys()))}\n\n"
-                    f"CURRENT REPORT PAYLOAD (ALL {len(compact_cf)} CANONICAL FINDINGS, COMPLETE VALID JSON):\n"
-                    f"```json\n{json.dumps({'canonical_findings': compact_cf, 'tensions': current_report['tensions']}, indent=2)}\n```"
-                )
-                try:
-                    res = call_llm(
-                        prompt=prompt,
-                        model_name=self.model_name,
-                        system_instruction=REFINEMENT_AGENT_SYSTEM_PROMPT,
-                        temperature=0.2,
-                        provider=self.provider,
-                        return_json=False,
-                    )
-                    parsed = parse_worklog_and_payload(res["raw_response"])
-                    candidate = copy.deepcopy(current_report)
-                    if isinstance(parsed.get("payload"), dict):
-                        new_cf = parsed["payload"].get("canonical_findings")
-                        if isinstance(new_cf, list) and new_cf:
-                            # Keep linked duplicates alongside updated canonical items
-                            dupes = [f for f in current_report["canonical_findings"] if f.get("duplicate_of")]
-                            candidate["canonical_findings"] = new_cf + dupes
-                        if isinstance(parsed["payload"].get("tensions"), list):
-                            candidate["tensions"] = parsed["payload"]["tensions"]
-                    worklog = parsed.get("worklog", {})
-                except Exception as exc:
-                    candidate, worklog = _enrich_report_offline(current_report, test_plan, standards_map)
-                    worklog["actions_taken"].append(f"LLM fallback triggered: {exc}")
+            write_json_file(out / "refuter_kill_list.json", {"summary": refuter_summary, "kill_list": kill_list, "log": refuter_log})
+            md_lines = [
+                "# Adversarial Refuter Kill List",
+                "",
+                f"- **Checked:** {refuter_summary['checked']} · **Killed:** {refuter_summary['killed']} · **Downgraded:** {refuter_summary['downgraded']} · **Kept:** {refuter_summary['kept']}",
+                "",
+            ]
+            if kill_list:
+                for k in kill_list:
+                    md_lines.append(f"- **KILLED `{k['id']}`** ({k['severity']}, {k['perspective']}): {k['title']} — {k['reason']}")
             else:
-                candidate, worklog = _enrich_report_offline(current_report, test_plan, standards_map)
+                md_lines.append("- No findings disproved/killed in this pass.")
+            write_text_file(out / "refuter_report.md", "\n".join(md_lines) + "\n")
 
-            new_review = perform_release_board_review(
-                candidate,
+            current_review = perform_release_board_review(
+                current_report,
                 standards_map,
                 rubric=rubric,
                 valid_source_refs=valid_source_refs,
@@ -523,27 +759,23 @@ class CalibrationRefinementAgent:
                 model_name=self.model_name,
                 provider=self.provider,
             )
-            write_json_file(out / "peer_reviews" / f"review_v{round_num}.json", new_review)
-
-            cmp = _compare_scores(current_review, new_review)
-            entry = {
-                "label": f"v{round_num}",
-                "round": round_num,
-                "overall": cmp["overall_after"],
-                "decision": new_review.get("Decision"),
-                **cmp,
-                "worklog": worklog,
-            }
-            current_report["review_history"].append(entry)
-
-            if cmp["accept"]:
-                history_snapshot = current_report["review_history"]
-                current_report = candidate
-                current_report["review_history"] = history_snapshot
-                current_review = new_review
-            else:
-                # PaperOrchestra rule: STOP & revert on score decrease / degradation!
-                break
+            write_json_file(out / "peer_reviews" / "review_v1.json", current_review)
+            cmp = _compare_scores(v0_review, current_review)
+            current_report["review_history"].append(
+                {
+                    "label": "v1_refuter",
+                    "round": 1,
+                    "overall": cmp["overall_after"],
+                    "decision": current_review.get("Decision"),
+                    **cmp,
+                    "worklog": {
+                        "actions_taken": [
+                            f"Adversarial refuter checked {refuter_summary['checked']} finding(s): "
+                            f"killed {refuter_summary['killed']}, downgraded {refuter_summary['downgraded']}, kept {refuter_summary['kept']}."
+                        ]
+                    },
+                }
+            )
 
         # Finalize executive verdict & format/invariant audit
         current_report["final_review"] = current_review

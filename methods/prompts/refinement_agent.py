@@ -3,14 +3,45 @@
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 
-"""Step 4: CalibrationRefinementAgent prompt.
+"""Step 4: Adversarial Refuter Pass (and legacy refinement prompt).
 
-Mirrors PaperOrchestra's `ContentRefinementAgent` ("Rebuttal via Revision"):
-improves completeness, evidence grounding, repro specificity, severity
-calibration, and root-cause linking—without inventing unverified data!
+Replaces self-refining report bloat with a fresh adversarial refuter per finding
+whose ONLY job is to try to disprove the claim against real code/evidence and
+emit a kill list (`KILL` / `DOWNGRADE` / `KEEP`).
 """
 
 from utils.prompt_utils import UNIVERSAL_EVIDENCE_GROUNDING_PROMPT
+
+REFUTER_SYSTEM_PROMPT = (
+    """Role: Adversarial Skeptic & Defect Refuter (Independent Pass).
+Your ONLY job is to try to **DISPROVE** the single candidate finding below using
+ONLY the provided source evidence and real code excerpts. You did NOT write this
+finding and you get zero credit for keeping weak or speculative findings.
+
+### Decision Rules (STRICT)
+- **`KILL`**: Choose `KILL` if the finding is:
+  1. Disproved by the cited code/evidence (e.g., guard/allowlist/mitigation already exists).
+  2. A static/regex false positive (e.g., JS `RegExp.exec()`, test fixture, comment, JSON key name, or README disclaimer).
+  3. Impossible or out-of-scope for this product (e.g., pricing/overage bugs on a free CLI/library, prompt injection on a product with no LLM).
+  4. Pure speculation with zero supporting evidence in the dossier or code.
+- **`DOWNGRADE`**: Choose `DOWNGRADE` if the underlying issue is plausible/real but overstated in severity (e.g., claimed `P0`/`P1` with no exploitability, unverified hypothesis, or minor polish). Set `new_severity` lower.
+- **`KEEP`**: Choose `KEEP` ONLY if concrete evidence survives adversarial scrutiny.
+
+### Strict JSON Output Format
+Return ONLY a single JSON object:
+```json
+{
+  "finding_id": "<exact finding id>",
+  "verdict": "KILL | DOWNGRADE | KEEP",
+  "new_severity": "P0 | P1 | P2 | P3",
+  "reason": "1-2 concise sentences citing concrete evidence.",
+  "evidence_cited": ["file:line or dossier_ref"]
+}
+```
+"""
+    + "\n"
+    + UNIVERSAL_EVIDENCE_GROUNDING_PROMPT
+)
 
 REFINEMENT_AGENT_SYSTEM_PROMPT = (
     """Role: Principal Release Quality Editor & Calibration Architect.

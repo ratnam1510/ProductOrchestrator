@@ -32,6 +32,6 @@ When you (the host AI agent) have browser/repo tools in the user's current chat:
    ```bash
    python3 product_testing_cli.py "<TARGET>" --mode handoff --output_dir ./po_run
    ```
-2. Read the emitted prompts in `./po_run/handoff_prompts/` (`test_plan_prompt.md`, `standards_prompt.md`, all 7 `<perspective>_prompt.md`, `refinement_prompt.md`) and execute each perspective deeply using your own live inspection/browser tools.
+2. Read the emitted prompts in `./po_run/handoff_prompts/` (`test_plan_prompt.md`, `standards_prompt.md`, all 7 `<perspective>_prompt.md`, and per-finding `refuter_<ID>_prompt.md`) and execute each perspective + adversarial refuter deeply using your own live inspection/browser tools.
 3. Save responses as `*_response.json` inside `./po_run/handoff_prompts/`, then re-run the same command to deduplicate, validate citations, score via `ReleaseBoardReview`, and compile the final report.
 4. Present the executive verdict, P0 blockers, P1 conditions, cross-POV tensions, and clickable link to `final_release_report.html` directly in chat.

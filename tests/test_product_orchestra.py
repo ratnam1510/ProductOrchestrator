@@ -273,6 +273,8 @@ class TestMockedLlmBackendAndApiMode(unittest.TestCase):
                 return {"raw_response": "{}", "parsed_response": {"status": "PASS", "issues": []}}
             if "documentation qa auditor" in si:
                 return {"raw_response": "{}", "parsed_response": {"checks_passed": True, "issues": [], "auto_fixed": []}}
+            if "adversarial skeptic" in si or "defect refuter" in si:
+                return {"raw_response": "{}", "parsed_response": {"finding_id": "SE-1", "verdict": "KEEP", "new_severity": "P0", "reason": "Verified against mock evidence.", "evidence_cited": []}}
             if "calibration architect" in si:
                 return {"raw_response": '```json\n{"actions_taken":["refined"]}\n```\n```json\n{}\n```', "parsed_response": {}}
             if "board of" in si or "skeptic" in si or "vp of product" in si or "staff engineering" in si:
@@ -373,7 +375,47 @@ class TestLiveEvidenceCollectors(unittest.TestCase):
     def test_browser_collector_graceful_when_playwright_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             res = collect_browser_evidence("http://127.0.0.1:1", tmp)
-            self.assertIn(res["status"], {"skipped_playwright_not_installed", "completed"})
+            self.assertIn(res["status"], {"skipped_playwright_not_installed", "completed", "navigation_failed"})
+
+    def test_browser_collector_handles_unsafe_port_when_playwright_installed(self) -> None:
+        import types
+
+        class FakePage:
+            def on(self, *args, **kwargs): pass
+            def goto(self, *args, **kwargs):
+                raise RuntimeError("Page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:1/")
+            def screenshot(self, *args, **kwargs): pass
+            def evaluate(self, *args, **kwargs): return {}
+
+        class FakeContext:
+            def new_page(self): return FakePage()
+            def close(self): pass
+
+        class FakeBrowser:
+            def new_context(self, **kwargs): return FakeContext()
+            def close(self): pass
+
+        class FakeChromium:
+            def launch(self): return FakeBrowser()
+
+        class FakePW:
+            chromium = FakeChromium()
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+
+        fake_sync_mod = types.ModuleType("playwright.sync_api")
+        fake_sync_mod.sync_playwright = lambda: FakePW()
+        fake_root_mod = types.ModuleType("playwright")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                 mock.patch.dict(sys.modules, {"playwright": fake_root_mod, "playwright.sync_api": fake_sync_mod}):
+                res = collect_browser_evidence("http://127.0.0.1:1", tmp)
+            self.assertEqual(res["status"], "navigation_failed")
+            self.assertTrue(res["errors"])
+            self.assertIn("ERR_UNSAFE_PORT", res["errors"][0])
+            self.assertTrue((Path(tmp) / "browser_capture.json").exists())
+            self.assertTrue((Path(tmp) / "browser_walkthrough.md").exists())
 
 
 class TestEndToEndPipeline(unittest.TestCase):
@@ -466,8 +508,9 @@ class TestEndToEndPipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "handoff_run"
             run_product_evaluation(SAMPLE_PULSEBOARD, template="ga_launch", output_dir=out_dir, mode="handoff", max_reflections=1)
-            for name in ("test_plan_prompt.md", "standards_prompt.md", "refinement_prompt.md"):
+            for name in ("test_plan_prompt.md", "standards_prompt.md"):
                 self.assertTrue((out_dir / "handoff_prompts" / name).exists(), f"Missing {name}")
+            self.assertTrue(list((out_dir / "handoff_prompts").glob("refuter_*_prompt.md")), "Missing refuter_*_prompt.md")
             for pov in ALL_PERSPECTIVES:
                 self.assertTrue((out_dir / "handoff_prompts" / f"{pov}_prompt.md").exists())
 
@@ -688,6 +731,55 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
         self.assertTrue({"UX-04", "UX-05"}.issubset(ux_ids))
         self.assertTrue({"ENG-05", "ENG-06"}.issubset(eng_ids))
         self.assertTrue({"QA-04", "QA-05"}.issubset(qa_ids))
+
+    def test_offline_mode_wires_real_scanner_and_avoids_saas_key_fps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "tiny_cli_tool"
+            repo.mkdir()
+            (repo / "README.md").write_text("# TinyCSV\nA free local CLI tool that sorts CSV files.\n")
+            fake_key = "AKIA" + "9876543210FEDCBA"
+            (repo / "cli.py").write_text(f"TOKEN = '{fake_key}'\ndef run(x): return eval(x)\n")
+            out = Path(tmp) / "out"
+            res = run_target_evaluation(str(repo), output_dir=out, mode="offline")
+            rep = load_json_file(out / "findings.json")
+            active = [f for f in rep["canonical_findings"] if not f.get("duplicate_of")]
+            titles_low = " | ".join(f["title"].lower() for f in active)
+            self.assertIn("secret", titles_low)
+            self.assertIn("code/command execution", titles_low)
+            self.assertIn("no ci workflow", titles_low)
+            self.assertIn("no automated test files", titles_low)
+            self.assertNotIn("pricing overage", titles_low)
+            self.assertNotIn("prompt injection", titles_low)
+            self.assertEqual(res["decision"], "BLOCK")
+            # Raw secret must NEVER leak into report artifacts
+            self.assertNotIn(fake_key, (out / "final_release_report.md").read_text())
+            self.assertIn("Offline Mode Notice", (out / "final_release_report.md").read_text())
+            self.assertIn("offline mode", res["summary_text"].lower())
+
+    def test_adversarial_refuter_kills_disproved_and_downgrades_overstated(self) -> None:
+        from methods.agents.refinement_agent import run_adversarial_refuter_pass
+        candidates = [
+            {"id": "FP-01", "perspective": "security_privacy", "severity": "P0", "category": "AI", "title": "Prompt injection bug", "description": "no llm", "evidence_refs": ["product_brief.md"], "verification_status": "hypothesis_needs_verification", "confidence": "low"},
+            {"id": "OVR-01", "perspective": "engineer", "severity": "P0", "category": "Perf", "title": "Minor slowdown", "description": "slow", "evidence_refs": ["product_brief.md"], "verification_status": "dossier_gap", "confidence": "medium"},
+            {"id": "REAL-01", "perspective": "security_privacy", "severity": "P0", "category": "Auth", "title": "Exposed secret key", "description": "real key", "evidence_refs": ["app.py:1"], "verification_status": "verified_evidence", "confidence": "high"},
+        ]
+        def fake_refuter(prompt, **kwargs):
+            if "FP-01" in prompt:
+                return {"parsed_response": {"finding_id": "FP-01", "verdict": "KILL", "new_severity": "P0", "reason": "No LLM in codebase.", "evidence_cited": ["product_brief.md"]}}
+            if "OVR-01" in prompt:
+                return {"parsed_response": {"finding_id": "OVR-01", "verdict": "DOWNGRADE", "new_severity": "P2", "reason": "Minor impact only.", "evidence_cited": ["product_brief.md"]}}
+            return {"parsed_response": {"finding_id": "REAL-01", "verdict": "KEEP", "new_severity": "P0", "reason": "Confirmed leaked credential.", "evidence_cited": ["app.py:1"]}}
+
+        with mock.patch("methods.agents.refinement_agent.call_llm", side_effect=fake_refuter):
+            surviving, kill_list, _, summary = run_adversarial_refuter_pass(
+                candidates, dossier={"root": "."}, mode="api", max_workers=2,
+            )
+        self.assertEqual(summary, {"checked": 3, "killed": 1, "downgraded": 1, "kept": 2})
+        self.assertEqual([k["id"] for k in kill_list], ["FP-01"])
+        by_id = {f["id"]: f for f in surviving}
+        self.assertNotIn("FP-01", by_id)
+        self.assertEqual(by_id["OVR-01"]["severity"], "P2")
+        self.assertEqual(by_id["REAL-01"]["severity"], "P0")
 
 
 if __name__ == "__main__":

@@ -109,6 +109,19 @@ def load_dossier(dossier_dir: str | Path) -> Dict[str, Any]:
     evidence_dir = root / "evidence"
     evidence_files: List[Dict[str, Any]] = []
     evidence_texts: Dict[str, str] = {}
+    collector_texts: Dict[str, str] = {}
+    collector_artifacts: Dict[str, Any] = {
+        "repo_scans": [],
+        "http_probe": None,
+        "browser_capture": None,
+    }
+    collector_meta_names = {
+        "repo_scan_findings.json",
+        "repo_scan_report.md",
+        "http_probe_results.json",
+        "http_probe_report.md",
+        "browser_capture.json",
+    }
     if evidence_dir.exists() and evidence_dir.is_dir():
         for entry in sorted(evidence_dir.rglob("*")):
             if not entry.is_file():
@@ -131,6 +144,31 @@ def load_dossier(dossier_dir: str | Path) -> Dict[str, Any]:
                 "size_bytes": entry.stat().st_size,
             }
             evidence_files.append(info)
+            if entry.name == "repo_scan_findings.json":
+                parsed = load_json_file(entry, default=None)
+                if isinstance(parsed, dict):
+                    collector_artifacts["repo_scans"].append({"source_ref": rel, "data": parsed})
+                if entry.stat().st_size <= 200_000:
+                    collector_texts[rel] = load_text_file(entry)[:20000]
+                continue
+            if entry.name == "http_probe_results.json":
+                parsed = load_json_file(entry, default=None)
+                if isinstance(parsed, dict):
+                    collector_artifacts["http_probe"] = {"source_ref": rel, "data": parsed}
+                if entry.stat().st_size <= 200_000:
+                    collector_texts[rel] = load_text_file(entry)[:20000]
+                continue
+            if entry.name == "browser_capture.json":
+                parsed = load_json_file(entry, default=None)
+                if isinstance(parsed, dict):
+                    collector_artifacts["browser_capture"] = {"source_ref": rel, "data": parsed}
+                if entry.stat().st_size <= 200_000:
+                    collector_texts[rel] = load_text_file(entry)[:20000]
+                continue
+            if entry.name in collector_meta_names:
+                if entry.stat().st_size <= 200_000:
+                    collector_texts[rel] = load_text_file(entry)[:20000]
+                continue
             if kind in {"text", "structured"} and entry.stat().st_size <= 200_000:
                 evidence_texts[rel] = load_text_file(entry)[:20000]
 
@@ -155,6 +193,8 @@ def load_dossier(dossier_dir: str | Path) -> Dict[str, Any]:
         "extras": extras,
         "evidence_files": evidence_files,
         "evidence_texts": evidence_texts,
+        "collector_texts": collector_texts,
+        "collector_artifacts": collector_artifacts,
         "all_source_refs": sorted(
             list(doc_paths.values())
             + list(extras.keys())
@@ -163,7 +203,11 @@ def load_dossier(dossier_dir: str | Path) -> Dict[str, Any]:
     }
 
 
-def combined_dossier_text(dossier: Dict[str, Any], max_chars: int = 80_000) -> str:
+def combined_dossier_text(
+    dossier: Dict[str, Any],
+    max_chars: int = 80_000,
+    include_collector_reports: bool = True,
+) -> str:
     """Serialize loaded dossier into a single labeled context string."""
     parts: List[str] = []
     for key, fname in (
@@ -181,6 +225,10 @@ def combined_dossier_text(dossier: Dict[str, Any], max_chars: int = 80_000) -> s
     for rel, text in dossier.get("evidence_texts", {}).items():
         if text.strip():
             parts.append(f"=== EVIDENCE: {rel} ===\n{text.strip()}")
+    if include_collector_reports:
+        for rel, text in dossier.get("collector_texts", {}).items():
+            if text.strip():
+                parts.append(f"=== COLLECTOR EVIDENCE: {rel} ===\n{text.strip()}")
     image_refs = [
         e["path"] for e in dossier.get("evidence_files", []) if e["kind"] == "image"
     ]

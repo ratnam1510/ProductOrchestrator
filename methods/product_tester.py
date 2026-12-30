@@ -159,6 +159,8 @@ def run_product_evaluation(
         checklist=checklist,
         template_md=template_md,
         handoff_dir=handoff_dir,
+        dossier=dossier,
+        max_workers=max_workers,
     )
     time_log["CalibrationRefinementAgent"] = round(time.time() - t3, 3)
 
@@ -204,6 +206,7 @@ def run_product_evaluation(
         "product_readiness_score": report["executive_verdict"]["product_readiness_score"],
         "report_quality_score": report["executive_verdict"]["report_quality_score"],
         "canonical_findings": report["executive_verdict"]["total_canonical_findings"],
+        "refuter_summary": report.get("refuter_summary", {}),
         "output_paths": output_paths,
         "schema_errors": schema_errors,
         "time_breakdown": time_log,

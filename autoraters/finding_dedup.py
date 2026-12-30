@@ -19,7 +19,11 @@ STOPWORDS = {
     "using", "user", "users", "product", "system", "missing", "lack", "no",
     "unverified", "unspecified", "documented", "undocumented", "path", "flow",
     "cannot", "fails", "risk", "issue", "check", "verify", "needs", "only",
+    "detected", "scanned", "repository", "repo", "pattern", "hits", "hit",
+    "live", "static", "service", "codebase", "file", "files",
 }
+
+_META_TAGS = {"source:collector", "repo-scan", "http-probe", "browser", "verification"}
 
 
 _SYNONYMS: Dict[str, str] = {
@@ -107,6 +111,8 @@ def deduplicate_and_cluster(
         item.setdefault("corroborated_by", [])
         item_tok = _tokens(f"{item.get('title', '')} {item.get('category', '')}")
         item_stds = set(item.get("standard_refs", []))
+        item_tags = set(item.get("tags", []))
+        item_root_tags = {_stem(t.lower()) for t in item_tags if t not in _META_TAGS}
         item_flows = set(item.get("flow_ids", []))
         item_reqs = set(item.get("requirement_ids", []))
         item_evs = set(item.get("evidence_refs", []))
@@ -121,15 +127,20 @@ def deduplicate_and_cluster(
                 continue
             if item.get("is_fallback") or lead.get("is_fallback"):
                 continue
+            lead_tags = set(lead.get("tags", []))
+            if (
+                "source:collector" in item_tags
+                and "source:collector" in lead_tags
+                and item.get("category") != lead.get("category")
+            ):
+                continue  # distinct collector defect classes (e.g., CI vs secret exposure)
             lead_tok = canonical_tokens[idx]
             jac = _jaccard(item_tok, lead_tok)
             ovl = _overlap_coeff(item_tok, lead_tok)
             sim = 0.65 * jac + 0.35 * ovl
             std_overlap = len(item_stds & set(lead.get("standard_refs", [])))
-            tag_overlap = len(
-                {_stem(t.lower()) for t in item.get("tags", [])}
-                & {_stem(t.lower()) for t in lead.get("tags", [])}
-            )
+            lead_root_tags = {_stem(t.lower()) for t in lead_tags if t not in _META_TAGS}
+            tag_overlap = len(item_root_tags & lead_root_tags)
             flow_overlap = bool(item_flows & set(lead.get("flow_ids", [])))
             req_overlap = bool(item_reqs & set(lead.get("requirement_ids", [])))
             ev_overlap = bool(item_evs & set(lead.get("evidence_refs", [])))

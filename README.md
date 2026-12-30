@@ -91,10 +91,10 @@ Step 3 (Parallel): PerspectiveTestingOrchestrator
   └── ops_growth        (Support deflection, diagnostics, docs, launch comms, feedback loops)
        │
        ▼
-Step 4: CalibrationRefinementAgent + ReleaseBoardReview (3-Persona Ensemble)
+Step 4: Adversarial Refuter Pass + Gate/Format Audit
   ├── Cross-POV deduplication & corroboration clustering (never merges fallback gaps)
+  ├── Fresh adversarial refuter per finding -> KILL / DOWNGRADE / KEEP + printable kill list
   ├── Inter-perspective tension & trade-off detection
-  ├── Monotonic refinement gate: Accept (↑ or neutral gain≥drop) / Reject & Rollback (↓ or drop>gain)
   └── Hard gate-invariant & exit-checklist audit (NEVER emits SHIP with open P0 blockers)
        │
        ▼
@@ -161,7 +161,7 @@ Bundled examples & pre-rendered demos:
 
 ## Honest Scope & Limitations
 
-- **Offline vs. live quality review:** `--mode offline` executes fast deterministic heuristics for testing, CI checks, and structural validation; its `ReleaseBoardReview` score reflects structural completeness (citations, repro steps, traceability), not semantic judgment. Use `--mode handoff` or `--mode api` for deep product/security reasoning and genuine adversarial review.
+- **Offline vs. live quality review:** On URL/repo targets, `--mode offline` surfaces **real** `repo_scanner`, `http_prober`, and Playwright collector hits (without running canned SaaS keyword rules against JSON metadata) and marks subjective PM/UX/copy perspectives as requiring live review. On handwritten dossiers, it runs deterministic rules. Use `--mode handoff` or `--mode api` for deep PM, UX, user-archetype, and adversarial refuter reasoning.
 - **Read-only live probes:** URL collection runs read-only HTTP checks (and optional Playwright snapshots when installed). It does not create accounts, bypass auth/CAPTCHAs, or submit mutating forms.
 - **Live CLI latency:** Running 7 full perspectives sequentially through a local CLI session takes ~12–27 minutes per product due to CLI host startup and long outputs; use `--mode handoff` with parallel host subagents for much faster interactive reviews.
 - **Deduplication:** Automated suffix/overlap clustering catches direct cross-perspective duplicates but can leave differently phrased findings unmerged.

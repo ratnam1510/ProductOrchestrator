@@ -41,46 +41,86 @@ def collect_browser_evidence(
 
     console_errors: List[str] = []
     failed_requests: List[str] = []
+    nav_errors: List[str] = []
     viewports: Dict[str, Any] = {}
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        for label, vp in (("desktop", {"width": 1440, "height": 900}), ("mobile", {"width": 390, "height": 844})):
-            ctx = browser.new_context(viewport=vp)
-            page = ctx.new_page()
-            page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-            page.on("requestfailed", lambda req: failed_requests.append(f"{req.method} {req.url}"))
-            page.goto(url, wait_until="networkidle", timeout=timeout_ms)
-            shot_path = ev_dir / f"screenshot_{label}.png"
-            page.screenshot(path=str(shot_path), full_page=True)
-            metrics = page.evaluate(
-                """() => {
-                  const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-                  const imgsMissingAlt = [...document.querySelectorAll('img')].filter(i => !i.hasAttribute('alt')).length;
-                  const unlabeledButtons = [...document.querySelectorAll('button')].filter(b => !(b.innerText || b.getAttribute('aria-label') || '').trim()).length;
-                  return { title: document.title, overflowPx: overflow, imgsMissingAlt, unlabeledButtons };
-                }"""
-            )
-            viewports[label] = {**metrics, "screenshot": shot_path.name}
-            ctx.close()
-        browser.close()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for label, vp in (
+                    ("desktop", {"width": 1440, "height": 900}),
+                    ("mobile", {"width": 390, "height": 844}),
+                ):
+                    ctx = None
+                    try:
+                        ctx = browser.new_context(viewport=vp)
+                        page = ctx.new_page()
+                        page.on(
+                            "console",
+                            lambda m: console_errors.append(m.text) if m.type == "error" else None,
+                        )
+                        page.on(
+                            "requestfailed",
+                            lambda req: failed_requests.append(f"{req.method} {req.url}"),
+                        )
+                        page.goto(url, wait_until="networkidle", timeout=timeout_ms)
+                        shot_path = ev_dir / f"screenshot_{label}.png"
+                        page.screenshot(path=str(shot_path), full_page=True)
+                        metrics = page.evaluate(
+                            """() => {
+                              const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+                              const imgsMissingAlt = [...document.querySelectorAll('img')].filter(i => !i.hasAttribute('alt')).length;
+                              const unlabeledButtons = [...document.querySelectorAll('button')].filter(b => !(b.innerText || b.getAttribute('aria-label') || '').trim()).length;
+                              return { title: document.title, overflowPx: overflow, imgsMissingAlt, unlabeledButtons };
+                            }"""
+                        )
+                        viewports[label] = {**metrics, "screenshot": shot_path.name}
+                    except Exception as exc:
+                        nav_errors.append(f"{label}: {exc}")
+                    finally:
+                        if ctx is not None:
+                            try:
+                                ctx.close()
+                            except Exception:
+                                pass
+            finally:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    except Exception as exc:
+        nav_errors.append(f"browser_launch: {exc}")
 
-    summary = {
+    if viewports and not nav_errors:
+        status = "completed"
+    elif viewports:
+        status = "partial"
+    else:
+        status = "navigation_failed"
+
+    summary: Dict[str, Any] = {
         "url": url,
-        "status": "completed",
+        "status": status,
         "viewports": viewports,
         "console_errors": console_errors[:30],
         "failed_requests": failed_requests[:30],
+        "errors": nav_errors[:10],
     }
     write_json_file(ev_dir / "browser_capture.json", summary)
     md = [
         f"# Browser Evidence Capture: `{url}`",
         "",
+        f"- **Status:** `{status}`",
         f"- **Console errors:** {len(console_errors)} | **Failed requests:** {len(failed_requests)}",
     ]
     for label, data in viewports.items():
         md.append(
             f"- **{label}:** overflow={data['overflowPx']}px, imgsMissingAlt={data['imgsMissingAlt']}, unlabeledButtons={data['unlabeledButtons']} (`{data['screenshot']}`)"
         )
+    if nav_errors:
+        md.extend(["", "## Navigation Errors", ""])
+        for err in nav_errors:
+            md.append(f"- `{err}`")
     write_text_file(ev_dir / "browser_walkthrough.md", "\n".join(md) + "\n")
     return summary
