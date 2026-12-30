@@ -1,5 +1,21 @@
 [
   {
+    "external_key": "SEC-02",
+    "title": "[P0] Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation",
+    "priority": "P0",
+    "labels": [
+      "effort:M",
+      "pov:security_privacy",
+      "severity:P0",
+      "status:hypothesis_needs_verification",
+      "std:NIST-AI-RMF",
+      "std:OWASP-A03",
+      "std:OWASP-LLM01"
+    ],
+    "assignee_role": "Security",
+    "body_markdown": "**Perspective:** Security, Privacy & Compliance\n\n**Description:** External untrusted text (alerts, emails, tickets, logs) ingested into LLM prompts creates an indirect prompt-injection vector capable of manipulating severity, leaking context, or triggering privileged actions. Source signal (evidence/contract_check_log.md): \"- `POST /v2/webhooks/test` allowed redirect check to internal loopback address during QA probe.\"\n\n**Impact:** Attackers can suppress P0 alerts, spoof public status updates, exfiltrate secrets, or manipulate automated actions.\n\n**Expected:** Untrusted content is strictly delimited/quoted as data, outputs pass strict schema/enum allowlists, and privileged side effects require human approval.\n\n**Actual:** No prompt-injection isolation boundary or tool-permission guardrail is verified in the dossier.\n\n**Recommendation:** Separate untrusted data channels, apply deterministic output schemas, strip secrets from context, and require human confirmation for external writes.\n\n**Automated Check:** Automated red-team prompt-injection suite asserting zero unauthorized tool calls or severity overrides.\n\n**Evidence:** evidence/contract_check_log.md, product_brief.md\n"
+  },
+  {
     "external_key": "ENG-01",
     "title": "[P0] Non-idempotent webhook/mutation ingestion risks duplicate records & race conditions",
     "priority": "P0",
@@ -29,37 +45,6 @@
     ],
     "assignee_role": "Security",
     "body_markdown": "**Perspective:** Security, Privacy & Compliance\n\n**Description:** Multi-tenant workspaces expose read/write/export/search/RAG endpoints where missing server-side `tenant_id` scoping or role checks enable IDOR/BOLA cross-tenant data leakage. Source signal (spec_and_flows.md): \"- **REQ-03 (MUST):** Enforce API key workspace scoping and RBAC across accounts, exports, and webhook registrations.\"\n\n**Impact:** Catastrophic security breach, regulatory notification obligations, and complete loss of enterprise trust.\n\n**Expected:** 100% of endpoints, background jobs, exports, and vector queries enforce server-side tenant + RBAC scoping returning 403/404.\n\n**Actual:** Dossier lacks proof of automated cross-tenant authorization tests or explicitly flags scoping gaps.\n\n**Recommendation:** Enforce tenant scoping at repository/RLS layer, centralize RBAC middleware, and block GA on passing isolation suite.\n\n**Automated Check:** Mandatory CI pytest matrix testing every route with {Admin A, Viewer A, Admin B, Unauth}.\n\n**Evidence:** spec_and_flows.md\n"
-  },
-  {
-    "external_key": "SEC-02",
-    "title": "[P0] Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation",
-    "priority": "P0",
-    "labels": [
-      "effort:M",
-      "pov:security_privacy",
-      "severity:P0",
-      "status:hypothesis_needs_verification",
-      "std:NIST-AI-RMF",
-      "std:OWASP-A03",
-      "std:OWASP-LLM01"
-    ],
-    "assignee_role": "Security",
-    "body_markdown": "**Perspective:** Security, Privacy & Compliance\n\n**Description:** External untrusted text (alerts, emails, tickets, logs) ingested into LLM prompts creates an indirect prompt-injection vector capable of manipulating severity, leaking context, or triggering privileged actions. Source signal (product_brief.md): \"LedgerAPI provides B2B developer REST APIs and webhooks for automated ACH/card payout reconciliation and multi-entity accounting exports.\"\n\n**Impact:** Attackers can suppress P0 alerts, spoof public status updates, exfiltrate secrets, or manipulate automated actions.\n\n**Expected:** Untrusted content is strictly delimited/quoted as data, outputs pass strict schema/enum allowlists, and privileged side effects require human approval.\n\n**Actual:** No prompt-injection isolation boundary or tool-permission guardrail is verified in the dossier.\n\n**Recommendation:** Separate untrusted data channels, apply deterministic output schemas, strip secrets from context, and require human confirmation for external writes.\n\n**Automated Check:** Automated red-team prompt-injection suite asserting zero unauthorized tool calls or severity overrides.\n\n**Evidence:** product_brief.md\n"
-  },
-  {
-    "external_key": "ENG-02",
-    "title": "[P1] Upstream LLM/third-party timeouts & malformed outputs lack bounded fallback path",
-    "priority": "P1",
-    "labels": [
-      "effort:M",
-      "pov:engineer",
-      "severity:P1",
-      "status:hypothesis_needs_verification",
-      "std:ISO25010-REL",
-      "std:RFC-9457"
-    ],
-    "assignee_role": "Backend",
-    "body_markdown": "**Perspective:** Software Engineer\n\n**Description:** Core workflows depend on external LLM or SaaS webhook APIs; without strict timeouts, retries with jitter, schema validation, and deterministic fallback, upstream hiccups stall the whole request. Source signal (spec_and_flows.md): \"- **REQ-02 (MUST):** Return uniform RFC 9457 `application/problem+json` errors with `X-Request-Id` and `Retry-After` on 429s.\"\n\n**Impact:** Cascading latency spikes, worker exhaustion, and failed incident triage during vendor incidents (when users need the tool most!).\n\n**Expected:** Bounded timeout (e.g., 8–12s), jittered retry on transient codes, schema validation, circuit breaker, and rule-based/raw fallback.\n\n**Actual:** Evidence logs or specs show upstream timeouts/unhandled exceptions degrading core workflows.\n\n**Recommendation:** Wrap external calls with timeout + exponential backoff + schema validation + deterministic non-AI fallback queue.\n\n**Automated Check:** Integration fault-injection tests asserting graceful fallback under 429/503/timeout/invalid JSON.\n\n**Evidence:** spec_and_flows.md\n"
   },
   {
     "external_key": "PM-01",
@@ -170,21 +155,6 @@
     "body_markdown": "**Perspective:** User / Customer Cohort\n\n**Description:** At phone widths (360–390px) or degraded 3G/offline connections, wide tables/toolbars risk clipping, tap targets shrink, and interrupted edits lack local draft recovery. Source signal (engineering_context.md): \"- Load test pending for 2x peak batch settlement window; runbook draft complete, rollback drill scheduled next week.\"\n\n**Impact:** On-call operators responding from mobile phones cannot reliably triage, acknowledge, or post updates.\n\n**Expected:** Zero horizontal overflow, comfortable mobile tap targets, optimistic/queued retry UX, and preserved form drafts.\n\n**Actual:** Evidence or specs highlight responsive layout issues, missing offline draft handling, or unverified mobile performance.\n\n**Recommendation:** Add responsive card/stack layout for tables, enforce min touch-target sizing, and persist in-progress drafts in `localStorage`/session.\n\n**Automated Check:** Playwright mobile viewport suite asserting `scrollWidth <= clientWidth` and offline draft survival.\n\n**Evidence:** engineering_context.md\n"
   },
   {
-    "external_key": "QA-03",
-    "title": "[P2] No automated golden-set eval suite guarding prompt/model updates",
-    "priority": "P2",
-    "labels": [
-      "effort:M",
-      "pov:qa_sre",
-      "severity:P2",
-      "status:dossier_gap",
-      "std:ISO25010-FUNC",
-      "std:NIST-AI-RMF"
-    ],
-    "assignee_role": "SRE",
-    "body_markdown": "**Perspective:** QA & Reliability / SRE\n\n**Description:** Model version upgrades or prompt tweaks can silently degrade triage accuracy, formatting validity, or refusal safety without a deterministic regression harness. Source signal (evidence/contract_check_log.md): \"- `GET /v2/accounts/9999` returned HTTP 404 plain text body without `X-Request-Id` header.\"\n\n**Impact:** Unnoticed silent quality drops erode trust across all tenants simultaneously.\n\n**Expected:** Versioned golden dataset runs in CI/pre-deploy comparing accuracy, latency, token cost, and schema pass rate.\n\n**Actual:** Automated AI eval regression harness is absent or unquantified in the dossier.\n\n**Recommendation:** Build a 100+ case golden eval set covering core + adversarial cases and block prompt/model deploys on >2% regression.\n\n**Automated Check:** CI eval workflow checking JSON validity >=99.5%, accuracy >=baseline, and injection pass rate == 100%.\n\n**Evidence:** evidence/contract_check_log.md, release_guidelines.md\n"
-  },
-  {
     "external_key": "ENG-03",
     "title": "[P2] Inconsistent API error responses lack correlation IDs and standard problem details",
     "priority": "P2",
@@ -242,20 +212,6 @@
     ],
     "assignee_role": "Ops",
     "body_markdown": "**Perspective:** Support, Ops & Growth Analytics\n\n**Description:** Support enablement materials (known limitations, FAQ, escalation path, rollback comms template) are not finalized alongside engineering readiness. Source signal (product_brief.md): \"- Transparent pricing tier & metered API overage documentation.\"\n\n**Impact:** Slow, inconsistent customer communication during early adopter questions or launch-day issues.\n\n**Expected:** Public docs, known-issues FAQ, support macros, and incident comms templates signed off prior to launch announcement.\n\n**Actual:** Enablement checklist items remain undocumented or unverified.\n\n**Recommendation:** Finalize launch FAQ, known-limitations note, support escalation tree, and in-app feedback capture channel.\n\n**Automated Check:** Automated link checker across docs/help URLs + pre-launch checklist sign-off.\n\n**Evidence:** product_brief.md\n"
-  },
-  {
-    "external_key": "PM-04",
-    "title": "[P2] Missing end-to-end event taxonomy linking launch KPIs to feature flags",
-    "priority": "P2",
-    "labels": [
-      "effort:S",
-      "pov:product_manager",
-      "severity:P2",
-      "status:hypothesis_needs_verification",
-      "std:PM-TELEMETRY"
-    ],
-    "assignee_role": "PM",
-    "body_markdown": "**Perspective:** Product Manager\n\n**Description:** Launch goals reference adoption or retention, yet several critical funnel steps lack explicit event names, properties, or dashboard owners. Source signal (product_brief.md): \"## Goals & Success Metrics\"\n\n**Impact:** Post-launch blind spots prevent detecting activation regressions or deciding when to roll back/iterate.\n\n**Expected:** 100% of release KPIs map to verified events and live dashboards prior to GA.\n\n**Actual:** Telemetry mapping is partial or missing explicit event schema verification.\n\n**Recommendation:** Publish a minimal tracking plan for activation, core workflow completion, errors, and AI override rate; verify in staging.\n\n**Automated Check:** Automated event-schema assertion verifying required properties fire during Playwright smoke suite.\n\n**Evidence:** product_brief.md\n"
   },
   {
     "external_key": "USR-02",

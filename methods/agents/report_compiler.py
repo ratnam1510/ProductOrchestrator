@@ -56,14 +56,33 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
         "|---|---|",
         f"| **Release Decision** | **`{verdict.get('decision', 'BLOCK')}`** |",
         f"| **Weighted Product Readiness** | **{verdict.get('product_readiness_score', 0)} / 10** |",
-        f"| **ReleaseBoardReview Quality** | **{verdict.get('report_quality_score', 0)} / 10** (Confidence {verdict.get('confidence', 3)}/5) |",
+        f"| **Perspectives Evaluated** | {sum(1 for p in ALL_PERSPECTIVES if p in report.get('perspectives', {}))} / {len(ALL_PERSPECTIVES)} |",
         f"| **Canonical Findings** | {verdict.get('total_canonical_findings', len(active))} unique ({verdict.get('total_linked_duplicates', 0)} linked duplicates across {dedup.get('multi_pov_clusters', 0)} multi-POV clusters) |",
         f"| **Severity Breakdown** | P0: **{sev_c.get('P0', 0)}** · P1: **{sev_c.get('P1', 0)}** · P2: **{sev_c.get('P2', 0)}** · P3: **{sev_c.get('P3', 0)}** |",
         f"| **Evidence Tagging** | Verified Evidence: {ver_c.get('verified_evidence', 0)} · Dossier Gap: {ver_c.get('dossier_gap', 0)} · Needs Verification: {ver_c.get('hypothesis_needs_verification', 0)} |",
         "",
         str(verdict.get("rationale", "")),
         "",
+        "### Perspective Readiness Scores",
+        "",
+        "| Perspective | Score | Verdict | P0 | P1 | P2 | P3 |",
+        "|---|---:|---|---:|---:|---:|---:|",
     ]
+
+    for pov in ALL_PERSPECTIVES:
+        rep = report.get("perspectives", {}).get(pov)
+        if not rep:
+            continue
+        p_findings = [f for f in rep.get("findings", []) if not f.get("duplicate_of")]
+        p_counts = {s: sum(1 for f in p_findings if f.get("severity") == s) for s in SEVERITIES}
+        arch_note = ""
+        if pov == "user":
+            archs = sorted({f.get("user_archetype") for f in rep.get("findings", []) if f.get("user_archetype")})
+            arch_note = f" *({len(archs)}/5 archetypes)*"
+        lines.append(
+            f"| {PERSPECTIVE_LABELS[pov]}{arch_note} | **{float(rep.get('readiness_score', 0)):.1f} / 10** | `{rep.get('verdict', 'SHIP_WITH_CONDITIONS')}` | {p_counts['P0']} | {p_counts['P1']} | {p_counts['P2']} | {p_counts['P3']} |"
+        )
+    lines.append("")
 
     if verdict.get("blockers"):
         lines.extend(["### Release Blockers (P0)", ""])
@@ -98,9 +117,9 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
         "",
         "- Pipeline Diagram: `visuals/fig_pipeline_overview.svg`",
         "- Perspective Readiness Radar: `visuals/fig_readiness_radar.svg`",
+        "- Perspective Readiness Scores: `visuals/fig_persona_scores.svg`",
         "- Findings Heatmap (POV x Severity): `visuals/fig_findings_heatmap.svg`",
         "- Severity Breakdown: `visuals/fig_severity_breakdown.svg`",
-        "- ReleaseBoardReview Progression: `visuals/fig_score_progression.svg`",
         "",
         "## 3. Canonical Prioritized Defect Backlog",
         "",
@@ -174,23 +193,10 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
         )
     lines.append("")
 
-    final_rev = report.get("final_review", {})
     lines.extend([
-        "## 7. ReleaseBoardReview Calibration & Refinement Log",
+        "## 7. Verified Standards Referenced",
         "",
-        f"- **Final Meta-Review Decision:** `{final_rev.get('Decision', 'BLOCK')}` | **Overall:** {final_rev.get('Overall', 0)}/10 | **Confidence:** {final_rev.get('Confidence', 3)}/5",
-        f"- **Axes (1–4):** Coverage {final_rev.get('Coverage')} · Evidence {final_rev.get('Evidence_Grounding')} · Actionability {final_rev.get('Actionability')} · Severity Cal. {final_rev.get('Severity_Calibration')} · Repro {final_rev.get('Reproducibility')} · Persona {final_rev.get('Persona_Fidelity')} · Blindspots {final_rev.get('Risk_Blindspots')}",
-        "",
-        "| Round | Label | Overall | Decision | Outcome | Sub-Axes Δ (+ / -) |",
-        "|---|---|---|---|---|---|",
     ])
-    for h in report.get("review_history", []):
-        lines.append(
-            f"| {h.get('round', 0)} | `{h.get('label')}` | {h.get('overall')} | `{h.get('decision')}` | `{h.get('outcome')}` | +{h.get('total_gain', 0)} / -{h.get('total_drop', 0)} |"
-        )
-    lines.append("")
-
-    lines.extend(["## 8. Verified Standards Referenced", ""])
     used_stds = sorted({s for f in active for s in _fg(f, "standard_refs", [])})
     for sid in used_stds:
         info = standards_map.get(sid)
@@ -425,17 +431,35 @@ def compile_html_report(
                 f'<td>{_esc(tc.get("title", ""))}</td></tr>'
             )
 
-    rev_rows = "".join(
-        f'<tr><td>{h.get("round", 0)}</td><td><code>{_esc(h.get("label"))}</code></td>'
-        f'<td>{h.get("overall")}</td><td><code>{_esc(h.get("decision"))}</code></td>'
-        f'<td><code>{_esc(h.get("outcome"))}</code></td>'
-        f'<td>+{h.get("total_gain", 0)} / -{h.get("total_drop", 0)}</td></tr>'
-        for h in report.get("review_history", [])
-    )
-
     pov_options = "".join(
         f'<option value="{p}">{_esc(PERSPECTIVE_LABELS[p])}</option>' for p in ALL_PERSPECTIVES
     )
+
+    pov_cards = []
+    for pov in ALL_PERSPECTIVES:
+        rep = report.get("perspectives", {}).get(pov)
+        if not rep:
+            continue
+        sc = max(0.0, min(10.0, float(rep.get("readiness_score", 0))))
+        pv = rep.get("verdict", "SHIP_WITH_CONDITIONS")
+        pv_cls = "badge-block" if pv == "BLOCK" else "badge-cond" if pv == "SHIP_WITH_CONDITIONS" else "badge-ship"
+        bar_col = "#dc2626" if sc < 4.5 else "#d97706" if sc < 7.5 else "#16a34a"
+        p_findings = rep.get("findings", [])
+        p_counts = {s: sum(1 for f in p_findings if f.get("severity") == s) for s in SEVERITIES}
+        arch_html = ""
+        if pov == "user":
+            archs = sorted({f.get("user_archetype") for f in p_findings if f.get("user_archetype")})
+            arch_html = f'<div class="muted" style="margin-top:.3rem">{len(archs)}/5 archetypes covered</div>'
+        pov_cards.append(
+            f'<div class="pov-card">'
+            f'<div class="pov-top"><span class="pov-name">{_esc(PERSPECTIVE_LABELS[pov])}</span>'
+            f'<span class="pov-score" style="color:{bar_col}">{sc:.1f}<span class="muted">/10</span></span></div>'
+            f'<div class="bar-bg"><div class="bar-fill" style="width:{sc*10:.1f}%;background:{bar_col}"></div></div>'
+            f'<div class="pov-meta"><span class="badge-sm {pv_cls}">{_esc(pv)}</span>'
+            f'<span class="muted">P0:{p_counts["P0"]} · P1:{p_counts["P1"]} · P2:{p_counts["P2"]} · P3:{p_counts["P3"]}</span></div>'
+            f'{arch_html}</div>'
+        )
+    pov_grid_html = "".join(pov_cards)
 
     return f"""<!doctype html>
 <html lang="en">
@@ -495,6 +519,15 @@ def compile_html_report(
   th, td {{ padding:.6rem .75rem; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }}
   th {{ background:#f8fafc; font-weight:700; }}
   .muted {{ color:var(--muted); font-size:.86rem; }}
+  .pov-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:.9rem; }}
+  .pov-card {{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:.95rem 1.05rem; }}
+  .pov-top {{ display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; margin-bottom:.45rem; }}
+  .pov-name {{ font-weight:700; font-size:.93rem; }}
+  .pov-score {{ font-size:1.35rem; font-weight:800; white-space:nowrap; }}
+  .bar-bg {{ height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:.55rem; }}
+  .bar-fill {{ height:100%; border-radius:999px; }}
+  .pov-meta {{ display:flex; justify-content:space-between; align-items:center; gap:.4rem; flex-wrap:wrap; }}
+  .badge-sm {{ display:inline-block; padding:.14rem .48rem; border-radius:999px; font-size:.7rem; font-weight:800; letter-spacing:.03em; }}
   code {{ background:#f1f5f9; padding:.1rem .3rem; border-radius:4px; font-size:.82rem; }}
   @media print {{ .filters {{ display:none; }} body {{ background:#fff; }} }}
 </style>
@@ -508,13 +541,17 @@ def compile_html_report(
 <main>
   <div class="kpis">
     <div class="kpi"><div class="lbl">Product Readiness</div><div class="val">{verdict.get('product_readiness_score', 0)}/10</div></div>
-    <div class="kpi"><div class="lbl">Board Quality Score</div><div class="val">{verdict.get('report_quality_score', 0)}/10</div></div>
+    <div class="kpi"><div class="lbl">Perspectives</div><div class="val">{len(pov_cards)}/{len(ALL_PERSPECTIVES)}</div></div>
     <div class="kpi"><div class="lbl">P0 Blockers</div><div class="val" style="color:#dc2626">{sev_c.get('P0', 0)}</div></div>
     <div class="kpi"><div class="lbl">P1 Conditions</div><div class="val" style="color:#ea580c">{sev_c.get('P1', 0)}</div></div>
     <div class="kpi"><div class="lbl">Canonical Findings</div><div class="val">{verdict.get('total_canonical_findings', len(active))}</div></div>
     <div class="kpi"><div class="lbl">Tensions Found</div><div class="val">{len(report.get('tensions', []))}</div></div>
   </div>
   <p class="muted">{_esc(verdict.get('rationale', ''))}</p>
+
+  <section><h2>Perspective Scorecards (0–10)</h2>
+    <div class="pov-grid">{pov_grid_html}</div>
+  </section>
 
   {blockers_html}
   {exit_html}
@@ -524,9 +561,9 @@ def compile_html_report(
     <div class="chart-box" style="margin-bottom:1rem">{inline_svgs.get('fig_pipeline_overview.svg', '')}</div>
     <div class="chart-grid">
       <div class="chart-box">{inline_svgs.get('fig_readiness_radar.svg', '')}</div>
+      <div class="chart-box">{inline_svgs.get('fig_persona_scores.svg', '')}</div>
       <div class="chart-box">{inline_svgs.get('fig_findings_heatmap.svg', '')}</div>
       <div class="chart-box">{inline_svgs.get('fig_severity_breakdown.svg', '')}</div>
-      <div class="chart-box">{inline_svgs.get('fig_score_progression.svg', '')}</div>
     </div>
   </section>
 
@@ -551,11 +588,6 @@ def compile_html_report(
     <details><summary style="cursor:pointer;font-weight:600;color:#2563eb;margin-bottom:.75rem">Show / hide full executable test matrix (also exported as <code>test_matrix.csv</code>)</summary>
     <table><thead><tr><th>ID</th><th>Priority</th><th>Perspective</th><th>Type</th><th>Flow</th><th>Test Case</th></tr></thead>
     <tbody>{"".join(tc_rows)}</tbody></table></details>
-  </section>
-
-  <section><h2>ReleaseBoardReview Refinement History</h2>
-    <table><thead><tr><th>Round</th><th>Label</th><th>Overall</th><th>Decision</th><th>Gate Outcome</th><th>Sub-Axes Δ</th></tr></thead>
-    <tbody>{rev_rows}</tbody></table>
   </section>
 </main>
 <script>

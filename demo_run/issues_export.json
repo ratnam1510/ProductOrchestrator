@@ -146,13 +146,13 @@
       "effort:M",
       "pov:security_privacy",
       "severity:P1",
-      "status:dossier_gap",
+      "status:hypothesis_needs_verification",
       "std:OWASP-A03",
       "std:OWASP-A04",
       "std:RFC-9457"
     ],
     "assignee_role": "Security",
-    "body_markdown": "**Perspective:** Security, Privacy & Compliance\n\n**Description:** User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (engineering_context.md): \"- Outbound custom webhooks POST directly to customer-supplied URLs via `httpx.AsyncClient` without egress IP blocklist or redirect validation.\"\n\n**Impact:** Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.\n\n**Expected:** Outbound fetcher resolves DNS and blocks private/link-local CIDRs on every redirect; inbound enforces HMAC + timestamp replay window + 429 with `Retry-After`.\n\n**Actual:** SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.\n\n**Recommendation:** Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits.\n\n**Automated Check:** Security tests verifying metadata-IP rejection (incl. 302 redirect), replay rejection, and 429 `Retry-After` header.\n\n**Evidence:** engineering_context.md\n"
+    "body_markdown": "**Perspective:** Security, Privacy & Compliance\n\n**Description:** User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (product_brief.md): \"PulseBoard helps B2B SRE and engineering teams ingest noisy alerts (PagerDuty, Datadog, email, webhooks), summarize incidents with an LLM, suggest root causes, and publish customer\"\n\n**Impact:** Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.\n\n**Expected:** Outbound fetcher resolves DNS and blocks private/link-local CIDRs on every redirect; inbound enforces HMAC + timestamp replay window + 429 with `Retry-After`.\n\n**Actual:** SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.\n\n**Recommendation:** Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits.\n\n**Automated Check:** Security tests verifying metadata-IP rejection (incl. 302 redirect), replay rejection, and 429 `Retry-After` header.\n\n**Evidence:** product_brief.md\n"
   },
   {
     "external_key": "SEC-04",
@@ -405,10 +405,10 @@
       "effort:XS",
       "pov:ops_growth",
       "severity:P3",
-      "status:dossier_gap",
+      "status:hypothesis_needs_verification",
       "std:PM-TELEMETRY"
     ],
     "assignee_role": "Ops",
-    "body_markdown": "**Perspective:** Support, Ops & Growth Analytics\n\n**Description:** Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Event tracking taxonomy for `ai_override_clicked` and `quota_limit_hit` is pending review.\"\n\n**Impact:** Slower feedback loop on real-world user friction during the highest-signal launch window.\n\n**Expected:** One-click thumbs up/down + optional comment attached to sanitized correlation ID; automated Slack/dashboard alert on spike.\n\n**Actual:** No structured in-app feedback loop or automated drop-off alert is documented.\n\n**Recommendation:** Add lightweight inline feedback capture on AI outputs and wire automated daily activation-drop alerts.\n\n**Automated Check:** Verify `feedback_submitted` event includes surface, correlation_id, and rating without PII.\n\n**Evidence:** product_brief.md\n"
+    "body_markdown": "**Perspective:** Support, Ops & Growth Analytics\n\n**Description:** Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Activation KPI: 60% of self-serve workspaces triage first incident within 24 hours.\"\n\n**Impact:** Slower feedback loop on real-world user friction during the highest-signal launch window.\n\n**Expected:** One-click thumbs up/down + optional comment attached to sanitized correlation ID; automated Slack/dashboard alert on spike.\n\n**Actual:** No structured in-app feedback loop or automated drop-off alert is documented.\n\n**Recommendation:** Add lightweight inline feedback capture on AI outputs and wire automated daily activation-drop alerts.\n\n**Automated Check:** Verify `feedback_submitted` event includes surface, correlation_id, and rating without PII.\n\n**Evidence:** product_brief.md\n"
   }
 ]

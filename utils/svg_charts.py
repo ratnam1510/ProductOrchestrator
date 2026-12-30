@@ -286,6 +286,55 @@ def render_score_progression_svg(
     return "".join(parts)
 
 
+def render_persona_scores_bar_svg(
+    scores: Dict[str, float],
+    max_val: float = 10.0,
+    title: str = "Perspective Readiness Scores (0–10)",
+    width: int = 560,
+    height: int = 330,
+) -> str:
+    keys = [k for k in ALL_PERSPECTIVES if k in scores] or list(scores.keys())
+    left = 126
+    right = width - 58
+    bar_area = max(80, right - left)
+    top = 56
+    row_h = max(30, min(38, (height - top - 28) / max(1, len(keys))))
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="{FONT_STACK}" role="img" aria-label="{_esc(title)}">',
+        f'<rect width="{width}" height="{height}" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>',
+        f'<text x="{width/2:.1f}" y="28" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">{_esc(title)}</text>',
+    ]
+    for tick in (0, 2.5, 5, 7.5, 10):
+        tx = left + (tick / max_val) * bar_area
+        parts.append(
+            f'<line x1="{tx:.1f}" y1="{top - 6:.1f}" x2="{tx:.1f}" y2="{top + len(keys)*row_h - 6:.1f}" stroke="#e2e8f0" stroke-width="1"/>'
+        )
+        t_lbl = f"{tick:g}"
+        parts.append(
+            f'<text x="{tx:.1f}" y="{top + len(keys)*row_h + 10:.1f}" text-anchor="middle" font-size="10" fill="#64748b">{t_lbl}</text>'
+        )
+    for i, k in enumerate(keys):
+        val = max(0.0, min(max_val, float(scores.get(k, 0.0))))
+        y = top + i * row_h
+        bw = (val / max_val) * bar_area
+        color = "#dc2626" if val < 4.5 else "#d97706" if val < 7.5 else "#16a34a"
+        label = POV_SHORT_LABELS.get(k, k)
+        parts.append(
+            f'<text x="{left - 10}" y="{y + 15:.1f}" text-anchor="end" font-size="11.5" font-weight="600" fill="#0f172a">{_esc(label)}</text>'
+        )
+        parts.append(
+            f'<rect x="{left}" y="{y + 2:.1f}" width="{bar_area}" height="18" rx="4" fill="#e2e8f0"/>'
+        )
+        parts.append(
+            f'<rect x="{left}" y="{y + 2:.1f}" width="{bw:.1f}" height="18" rx="4" fill="{color}"/>'
+        )
+        parts.append(
+            f'<text x="{right + 8}" y="{y + 15:.1f}" font-size="11.5" font-weight="700" fill="#0f172a">{val:.1f}</text>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def render_pipeline_diagram_svg(
     title: str = "ProductOrchestra Multi-Agent Verification Pipeline",
     width: int = 860,

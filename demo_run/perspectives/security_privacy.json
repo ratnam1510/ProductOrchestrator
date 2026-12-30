@@ -117,7 +117,7 @@
       "severity": "P1",
       "category": "Webhook SSRF & Rate Limiting",
       "title": "Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls",
-      "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (engineering_context.md): \"- Outbound custom webhooks POST directly to customer-supplied URLs via `httpx.AsyncClient` without egress IP blocklist or redirect validation.\"",
+      "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (product_brief.md): \"PulseBoard helps B2B SRE and engineering teams ingest noisy alerts (PagerDuty, Datadog, email, webhooks), summarize incidents with an LLM, suggest root causes, and publish customer\"",
       "impact": "Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.",
       "repro_steps": [
         "Attempt to register outbound webhook URLs targeting loopback, RFC 1918, and cloud metadata IPs (including redirects).",
@@ -127,7 +127,7 @@
       "actual": "SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.",
       "recommendation": "Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits.",
       "evidence_refs": [
-        "engineering_context.md"
+        "product_brief.md"
       ],
       "standard_refs": [
         "OWASP-A03",
@@ -142,7 +142,7 @@
         "REQ-05"
       ],
       "confidence": "medium",
-      "verification_status": "dossier_gap",
+      "verification_status": "hypothesis_needs_verification",
       "user_archetype": "",
       "owner_role": "Security",
       "effort": "M",
@@ -264,6 +264,7 @@
   "open_questions": [
     "Confirm live staging behavior for `SEC-01` (Cross-tenant isolation & RBAC authorization unverified on list/search/export/AI paths) before release promotion.",
     "Confirm live staging behavior for `SEC-02` (Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation) before release promotion.",
+    "Confirm live staging behavior for `SEC-03` (Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls) before release promotion.",
     "Confirm live staging behavior for `SEC-04` (GDPR/CCPA deletion propagation, retention windows & log PII scrubbing unverified) before release promotion."
   ],
   "test_cases": [

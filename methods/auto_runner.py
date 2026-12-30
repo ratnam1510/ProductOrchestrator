@@ -235,10 +235,26 @@ def format_terminal_summary(result: Dict[str, Any], report: Dict[str, Any]) -> s
     sev = verdict.get("severity_counts", {})
     ver = verdict.get("verification_counts", {})
     meta = report.get("metadata", {})
+    perspectives = report.get("perspectives", {})
+    short = {
+        "product_manager": "PM",
+        "user": "User",
+        "ux_design": "UX",
+        "engineer": "Eng",
+        "qa_sre": "QA/SRE",
+        "security_privacy": "Sec/Priv",
+        "ops_growth": "Ops/Growth",
+    }
+    score_line = " | ".join(
+        f"{short[p]}={float(perspectives[p].get('readiness_score', 0)):.1f}"
+        for p in short
+        if p in perspectives
+    )
     lines = [
         f"=== ProductOrchestra: {meta.get('product_name', 'Product')} ===",
         f"Target type : {result.get('target_type', 'dossier')}  |  Gate: {meta.get('template_id')}  |  Mode: {meta.get('mode')}",
-        f"Decision    : {verdict.get('decision')}  |  Readiness: {verdict.get('product_readiness_score')}/10  |  Board Quality: {verdict.get('report_quality_score')}/10",
+        f"Decision    : {verdict.get('decision')}  |  Weighted Readiness: {verdict.get('product_readiness_score')}/10",
+        f"Perspectives: {score_line}",
         f"Findings    : {verdict.get('total_canonical_findings')} canonical (P0={sev.get('P0', 0)}, P1={sev.get('P1', 0)}, P2={sev.get('P2', 0)}, P3={sev.get('P3', 0)})",
         f"Evidence    : verified={ver.get('verified_evidence', 0)}, dossier_gap={ver.get('dossier_gap', 0)}, needs_check={ver.get('hypothesis_needs_verification', 0)}",
     ]

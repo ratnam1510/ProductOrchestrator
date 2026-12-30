@@ -4,21 +4,18 @@
 
 ## Wave 0 — Immediate Release Blockers (Must Fix Before Any Launch) (3)
 
+- [ ] **`SEC-02`** (Security, Effort `M`): **Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation**
+  - Action: Separate untrusted data channels, apply deterministic output schemas, strip secrets from context, and require human confirmation for external writes.
+  - Exit Test: Automated red-team prompt-injection suite asserting zero unauthorized tool calls or severity overrides.
 - [ ] **`ENG-01`** (Backend, Effort `M`): **Non-idempotent webhook/mutation ingestion risks duplicate records & race conditions**
   - Action: Enforce unique constraint on `(tenant_id, source, external_event_id)` plus `Idempotency-Key` support and atomic state transitions.
   - Exit Test: Parallel pytest/integration test firing 10 identical concurrent POSTs and asserting row_count == 1.
 - [ ] **`SEC-01`** (Security, Effort `M`): **Cross-tenant isolation & RBAC authorization unverified on list/search/export/AI paths**
   - Action: Enforce tenant scoping at repository/RLS layer, centralize RBAC middleware, and block GA on passing isolation suite.
   - Exit Test: Mandatory CI pytest matrix testing every route with {Admin A, Viewer A, Admin B, Unauth}.
-- [ ] **`SEC-02`** (Security, Effort `M`): **Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation**
-  - Action: Separate untrusted data channels, apply deterministic output schemas, strip secrets from context, and require human confirmation for external writes.
-  - Exit Test: Automated red-team prompt-injection suite asserting zero unauthorized tool calls or severity overrides.
 
-## Wave 1 — Pre-GA / Within 14 Days (Owners & Workarounds Required) (8)
+## Wave 1 — Pre-GA / Within 14 Days (Owners & Workarounds Required) (7)
 
-- [ ] **`ENG-02`** (Backend, Effort `M`): **Upstream LLM/third-party timeouts & malformed outputs lack bounded fallback path**
-  - Action: Wrap external calls with timeout + exponential backoff + schema validation + deterministic non-AI fallback queue.
-  - Exit Test: Integration fault-injection tests asserting graceful fallback under 429/503/timeout/invalid JSON.
 - [ ] **`PM-01`** (PM, Effort `S`): **Opaque pricing overage behavior and missing soft quota warnings**
   - Action: Define explicit 80%/100% alerts, non-destructive soft caps for active workflows, and transparent pricing copy before GA.
   - Exit Test: Playwright E2E seeding workspace at 80%/100% quota asserting banner, upgrade CTA, and preserved draft state.
@@ -41,11 +38,8 @@
   - Action: Add responsive card/stack layout for tables, enforce min touch-target sizing, and persist in-progress drafts in `localStorage`/session.
   - Exit Test: Playwright mobile viewport suite asserting `scrollWidth <= clientWidth` and offline draft survival.
 
-## Wave 2 — Fast Follow (30-Day Hardening Sprint) (8)
+## Wave 2 — Fast Follow (30-Day Hardening Sprint) (6)
 
-- [ ] **`QA-03`** (SRE, Effort `M`): **No automated golden-set eval suite guarding prompt/model updates**
-  - Action: Build a 100+ case golden eval set covering core + adversarial cases and block prompt/model deploys on >2% regression.
-  - Exit Test: CI eval workflow checking JSON validity >=99.5%, accuracy >=baseline, and injection pass rate == 100%.
 - [ ] **`ENG-03`** (Backend, Effort `S`): **Inconsistent API error responses lack correlation IDs and standard problem details**
   - Action: Adopt a shared RFC 9457 exception middleware generating/propagating `X-Request-Id` across API, logs, and client UI.
   - Exit Test: OpenAPI contract test validating 4xx/5xx payloads and `X-Request-Id` header across every route.
@@ -58,9 +52,6 @@
 - [ ] **`OPS-02`** (Ops, Effort `XS`): **Incomplete release notes, support macros, and customer migration/rollback comms**
   - Action: Finalize launch FAQ, known-limitations note, support escalation tree, and in-app feedback capture channel.
   - Exit Test: Automated link checker across docs/help URLs + pre-launch checklist sign-off.
-- [ ] **`PM-04`** (PM, Effort `S`): **Missing end-to-end event taxonomy linking launch KPIs to feature flags**
-  - Action: Publish a minimal tracking plan for activation, core workflow completion, errors, and AI override rate; verify in staging.
-  - Exit Test: Automated event-schema assertion verifying required properties fire during Playwright smoke suite.
 - [ ] **`USR-02`** (Frontend, Effort `M`): **[Power User] Missing bulk actions, keyboard shortcuts, and saved filter views**
   - Action: Add URL-synced filters, multi-select bulk status/assignee actions, and core keyboard shortcuts (`j/k`, `a`, `e`, `/`).
   - Exit Test: Playwright test asserting bulk update of 20 items and URL filter persistence after reload.

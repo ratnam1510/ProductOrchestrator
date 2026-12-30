@@ -1,6 +1,6 @@
 # PulseBoard AI Incident Triage — ProductOrchestra Release Readiness Report
 
-> **Template Gate:** `ai_agent_product` | **Execution Mode:** `offline` | **Generated:** `2026-12-29T23:41:29Z`
+> **Template Gate:** `ai_agent_product` | **Execution Mode:** `offline` | **Generated:** `2026-12-30T18:25:38Z`
 
 ## 1. Executive Verdict
 
@@ -8,12 +8,24 @@
 |---|---|
 | **Release Decision** | **`BLOCK`** |
 | **Weighted Product Readiness** | **5.09 / 10** |
-| **ReleaseBoardReview Quality** | **9.0 / 10** (Confidence 4/5) |
+| **Perspectives Evaluated** | 7 / 7 |
 | **Canonical Findings** | 27 unique (0 linked duplicates across 0 multi-POV clusters) |
 | **Severity Breakdown** | P0: **3** · P1: **13** · P2: **10** · P3: **1** |
-| **Evidence Tagging** | Verified Evidence: 11 · Dossier Gap: 7 · Needs Verification: 9 |
+| **Evidence Tagging** | Verified Evidence: 11 · Dossier Gap: 5 · Needs Verification: 11 |
 
-Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readiness 5.09/10, ReleaseBoardReview quality 9/10.
+Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readiness 5.09/10 across 7 perspective(s) (ranging from security_privacy 1.0/10 to ops_growth 8.4/10).
+
+### Perspective Readiness Scores
+
+| Perspective | Score | Verdict | P0 | P1 | P2 | P3 |
+|---|---:|---|---:|---:|---:|---:|
+| Product Manager | **6.1 / 10** | `SHIP_WITH_CONDITIONS` | 0 | 2 | 2 | 0 |
+| User / Customer Cohort *(5/5 archetypes)* | **4.2 / 10** | `SHIP_WITH_CONDITIONS` | 0 | 4 | 1 | 0 |
+| UX & Product Design | **7.2 / 10** | `SHIP_WITH_CONDITIONS` | 0 | 1 | 2 | 0 |
+| Software Engineer | **4.6 / 10** | `BLOCK` | 1 | 1 | 2 | 0 |
+| QA & Reliability / SRE | **6.5 / 10** | `SHIP_WITH_CONDITIONS` | 0 | 2 | 1 | 0 |
+| Security, Privacy & Compliance | **1.0 / 10** | `BLOCK` | 2 | 3 | 0 | 0 |
+| Support, Ops & Growth Analytics | **8.4 / 10** | `SHIP` | 0 | 0 | 2 | 1 |
 
 ### Release Blockers (P0)
 
@@ -41,7 +53,7 @@ Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readine
 
 | Status | Criterion | Notes |
 |---|---|---|
-| `FAIL` | Prompt injection red-team checks pass against untrusted inputs | Linked finding(s): SEC-01, SEC-02, USR-01, SEC-03, SEC-04, SEC-05 |
+| `FAIL` | Prompt injection red-team checks pass against untrusted inputs | Linked finding(s): SEC-02 |
 | `NEEDS_VERIFICATION` | Human approval required for irreversible/high-impact AI actions | Manual sign-off required. |
 | `CONDITIONAL` | Model training opt-out & data retention terms verified | Linked finding(s): SEC-04, USR-03, PM-04 |
 | `CONDITIONAL` | Offline eval suite covers accuracy, grounding, refusal, and drift | Linked finding(s): QA-02, QA-03 |
@@ -55,9 +67,9 @@ Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readine
 
 - Pipeline Diagram: `visuals/fig_pipeline_overview.svg`
 - Perspective Readiness Radar: `visuals/fig_readiness_radar.svg`
+- Perspective Readiness Scores: `visuals/fig_persona_scores.svg`
 - Findings Heatmap (POV x Severity): `visuals/fig_findings_heatmap.svg`
 - Severity Breakdown: `visuals/fig_severity_breakdown.svg`
-- ReleaseBoardReview Progression: `visuals/fig_score_progression.svg`
 
 ## 3. Canonical Prioritized Defect Backlog
 
@@ -72,7 +84,7 @@ Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readine
 | `PM-01` | **`P1`** | Product Manager | Opaque pricing overage behavior and missing soft quota warnings | `hypothesis_needs_verification` | PM | S | `PM-JTBD`, `NNH-01` |
 | `QA-01` | **`P1`** | QA & Reliability / SRE | Tail latency (p95/p99) and concurrency saturation exceed release SLO target | `verified_evidence` | SRE | M | `CWV-LCP`, `CWV-INP`, `SRE-SLO` |
 | `QA-02` | **`P1`** | QA & Reliability / SRE | Missing burn-rate alerts, on-call runbook, or rehearsed rollback procedure | `dossier_gap` | SRE | S | `SRE-SLO`, `ISO25010-REL` |
-| `SEC-03` | **`P1`** | Security, Privacy & Compliance | Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls | `dossier_gap` | Security | M | `OWASP-A03`, `OWASP-A04`, `RFC-9457` |
+| `SEC-03` | **`P1`** | Security, Privacy & Compliance | Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls | `hypothesis_needs_verification` | Security | M | `OWASP-A03`, `OWASP-A04`, `RFC-9457` |
 | `SEC-04` | **`P1`** | Security, Privacy & Compliance | GDPR/CCPA deletion propagation, retention windows & log PII scrubbing unverified | `hypothesis_needs_verification` | Security | M | `GDPR-ART17`, `OWASP-A02`, `OWASP-A09` |
 | `SEC-05` | **`P1`** | Security, Privacy & Compliance | Session revocation, MFA/SSO enforcement, and sensitive-action step-up need verification | `dossier_gap` | Security | S | `OWASP-A07`, `OWASP-A01` |
 | `USR-03` | **`P1`** | User / Customer Cohort | [Skeptical Buyer] Unclear data-export, SOC 2 posture, and AI training opt-out proof | `hypothesis_needs_verification` | PM | S | `SOC2-CC6`, `OWASP-LLM06`, `GDPR-ART17` |
@@ -89,7 +101,7 @@ Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readine
 | `USR-02` | **`P2`** | User / Customer Cohort | [Power User] Missing bulk actions, keyboard shortcuts, and saved filter views | `hypothesis_needs_verification` | Frontend | M | `NNH-03`, `WCAG-2.1.1` |
 | `UX-02` | **`P2`** | UX & Product Design | Generic error states expose raw HTTP codes without actionable recovery | `verified_evidence` | Design | S | `NNH-09`, `NNH-01`, `RFC-9457` |
 | `UX-03` | **`P2`** | UX & Product Design | Color contrast in dark/status badges and CLS during async loads need verification | `verified_evidence` | Design | S | `WCAG-1.4.3`, `CWV-CLS` |
-| `OPS-03` | **`P3`** | Support, Ops & Growth Analytics | In-product feedback widget and activation drop-off alerts not specified | `dossier_gap` | Ops | XS | `PM-TELEMETRY` |
+| `OPS-03` | **`P3`** | Support, Ops & Growth Analytics | In-product feedback widget and activation drop-off alerts not specified | `hypothesis_needs_verification` | Ops | XS | `PM-TELEMETRY` |
 
 ## 4. Inter-Perspective Tensions & Trade-Offs
 
@@ -401,8 +413,8 @@ Identified 5 Security, Privacy & Compliance finding(s) (2 P0, 3 P1, 0 P2) with r
 - **Evidence Refs:** `engineering_context.md` | **Standards:** `OWASP-LLM01`, `OWASP-A03`, `NIST-AI-RMF`
 
 #### `SEC-03` [P1] Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls
-- **Category:** Webhook SSRF & Rate Limiting · **Status:** `dossier_gap` · **Confidence:** `medium`
-- **Observation:** User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (engineering_context.md): "- Outbound custom webhooks POST directly to customer-supplied URLs via `httpx.AsyncClient` without egress IP blocklist or redirect validation."
+- **Category:** Webhook SSRF & Rate Limiting · **Status:** `hypothesis_needs_verification` · **Confidence:** `medium`
+- **Observation:** User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (product_brief.md): "PulseBoard helps B2B SRE and engineering teams ingest noisy alerts (PagerDuty, Datadog, email, webhooks), summarize incidents with an LLM, suggest root causes, and publish customer"
 - **Impact:** Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.
 - **Expected vs. Actual:** Expected — Outbound fetcher resolves DNS and blocks private/link-local CIDRs on every redirect; inbound enforces HMAC + timestamp replay window + 429 with `Retry-After`. | Actual — SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.
 - **Reproduction / Verification Steps:**
@@ -410,7 +422,7 @@ Identified 5 Security, Privacy & Compliance finding(s) (2 P0, 3 P1, 0 P2) with r
   2. Replay an old signed inbound webhook beyond the tolerance window and burst 10x rate limit.
 - **Recommendation:** Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits. (Owner: `Security`, Effort: `M`)
 - **Automation Hint:** Security tests verifying metadata-IP rejection (incl. 302 redirect), replay rejection, and 429 `Retry-After` header.
-- **Evidence Refs:** `engineering_context.md` | **Standards:** `OWASP-A03`, `OWASP-A04`, `RFC-9457`
+- **Evidence Refs:** `product_brief.md` | **Standards:** `OWASP-A03`, `OWASP-A04`, `RFC-9457`
 
 #### `SEC-04` [P1] GDPR/CCPA deletion propagation, retention windows & log PII scrubbing unverified
 - **Category:** Privacy, Erasure & PII Logging · **Status:** `hypothesis_needs_verification` · **Confidence:** `medium`
@@ -466,8 +478,8 @@ Identified 3 Support, Ops & Growth Analytics finding(s) (0 P0, 0 P1, 2 P2) with 
 - **Evidence Refs:** `engineering_context.md` | **Standards:** `NNH-10`, `SRE-SLO`
 
 #### `OPS-03` [P3] In-product feedback widget and activation drop-off alerts not specified
-- **Category:** Growth & Feedback Loop · **Status:** `dossier_gap` · **Confidence:** `medium`
-- **Observation:** Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): "- Event tracking taxonomy for `ai_override_clicked` and `quota_limit_hit` is pending review."
+- **Category:** Growth & Feedback Loop · **Status:** `hypothesis_needs_verification` · **Confidence:** `medium`
+- **Observation:** Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): "- Activation KPI: 60% of self-serve workspaces triage first incident within 24 hours."
 - **Impact:** Slower feedback loop on real-world user friction during the highest-signal launch window.
 - **Expected vs. Actual:** Expected — One-click thumbs up/down + optional comment attached to sanitized correlation ID; automated Slack/dashboard alert on spike. | Actual — No structured in-app feedback loop or automated drop-off alert is documented.
 - **Reproduction / Verification Steps:**
@@ -488,18 +500,7 @@ Identified 3 Support, Ops & Growth Analytics finding(s) (0 P0, 0 P1, 2 P2) with 
 | `REQ-05` | P1 | ** Allow admins to configure custom outbound webhooks for Slack/Teams/internal endpoints. | FLOW-03 | ENG-01, SEC-03, OPS-01 | `P0` | `BLOCKED` |
 | `REQ-06` | P1 | ** Support GDPR/CCPA right-to-erasure workspace deletion and retention policies. | FLOW-01 | SEC-04, OPS-02 | `P1` | `CONDITIONAL` |
 
-## 7. ReleaseBoardReview Calibration & Refinement Log
-
-- **Final Meta-Review Decision:** `BLOCK` | **Overall:** 9/10 | **Confidence:** 4/5
-- **Axes (1–4):** Coverage 4 · Evidence 4 · Actionability 4 · Severity Cal. 4 · Repro 4 · Persona 4 · Blindspots 4
-
-| Round | Label | Overall | Decision | Outcome | Sub-Axes Δ (+ / -) |
-|---|---|---|---|---|---|
-| 0 | `v0` | 9.0 | `BLOCK` | `BASELINE` | +0 / -0 |
-| 1 | `v1` | 9.0 | `BLOCK` | `ACCEPTED_NEUTRAL_IMPROVEMENT` | +1.0 / -0.0 |
-| 2 | `v2` | 9.0 | `BLOCK` | `ACCEPTED_NEUTRAL_IMPROVEMENT` | +0.0 / -0.0 |
-
-## 8. Verified Standards Referenced
+## 7. Verified Standards Referenced
 
 - **`CWV-CLS`** — Core Web Vitals: [Cumulative Layout Shift (<= 0.1 Good)](https://web.dev/articles/vitals)
 - **`CWV-INP`** — Core Web Vitals: [Interaction to Next Paint (<= 200ms Good)](https://web.dev/articles/vitals)

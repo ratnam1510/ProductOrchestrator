@@ -2,7 +2,7 @@
   "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 10/10; release decision: BLOCK.",
   "Strengths": [
     "All 7 stakeholder perspectives completed independent evaluations.",
-    "User cohort covered 5/5 distinct archetypes.",
+    "User scope adequately covered for target product surface.",
     "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
     "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
   ],
@@ -27,7 +27,7 @@
       "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 9/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
-        "User cohort covered 5/5 distinct archetypes.",
+        "User scope adequately covered for target product surface.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
         "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
       ],
@@ -53,7 +53,7 @@
       "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 10/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
-        "User cohort covered 5/5 distinct archetypes.",
+        "User scope adequately covered for target product surface.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
         "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
       ],
@@ -79,7 +79,7 @@
       "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 9/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
-        "User cohort covered 5/5 distinct archetypes.",
+        "User scope adequately covered for target product surface.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
         "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
       ],

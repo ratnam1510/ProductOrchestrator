@@ -132,6 +132,7 @@ Your Lens:
 - Reliability & resilience: failover, graceful degradation, chaos/fault injection, backup/restore drills, RPO/RTO verification.
 - SLOs, SLIs, error budgets, burn-rate alerting, paging hygiene, on-call runbooks, rollback rehearsal, canary/feature-flag strategy.
 - Environment parity (staging vs prod config, migrations, seed data, secrets rotation).
+- AI/LLM evaluation gates (if applicable): golden-set regression suites, accuracy/refusal thresholds, schema pass rate, drift checks.
 - Flakiness, brittle selectors, non-deterministic assertions, regression hotspots.
 Prefix finding IDs with `QA-`. """,
     "security_privacy": """Role: Principal Application Security & Privacy Compliance Engineer.

@@ -3,8 +3,8 @@
   "matched_count": 5,
   "missed_count": 0,
   "recall": 1.0,
-  "precision": 0.474,
-  "f1": 0.643,
+  "precision": 0.5,
+  "f1": 0.667,
   "matched": [
     {
       "gt_id": "LDG-01",
@@ -31,7 +31,6 @@
       "gt_id": "LDG-04",
       "title": "Error responses omit RFC 9457 and X-Request-Id",
       "matched_by": [
-        "ENG-02",
         "ENG-03",
         "UX-02"
       ]

@@ -112,6 +112,15 @@ def build_executive_verdict(
         for f in active
         if f.get("severity") == "P1"
     ]
+    pov_scores = {
+        pov: float(rep.get("readiness_score", 0.0))
+        for pov, rep in perspective_reports.items()
+    }
+    score_range = ""
+    if pov_scores:
+        lo_pov = min(pov_scores, key=pov_scores.get)
+        hi_pov = max(pov_scores, key=pov_scores.get)
+        score_range = f" (ranging from {lo_pov} {pov_scores[lo_pov]:.1f}/10 to {hi_pov} {pov_scores[hi_pov]:.1f}/10)"
     return {
         "decision": decision,
         "product_readiness_score": product_readiness,
@@ -125,7 +134,7 @@ def build_executive_verdict(
         "conditions_for_ship": conditions,
         "rationale": (
             f"Decision is {decision}: {sev_counts['P0']} P0 blocker(s), {sev_counts['P1']} P1 condition(s), "
-            f"weighted product readiness {product_readiness}/10, ReleaseBoardReview quality {final_review.get('Overall', 0)}/10."
+            f"weighted product readiness {product_readiness}/10 across {len(pov_scores)} perspective(s){score_range}."
         ),
     }
 

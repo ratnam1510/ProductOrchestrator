@@ -406,6 +406,7 @@ class TestEndToEndPipeline(unittest.TestCase):
             for fname in (
                 "test_plan.json", "standards/standards_map.json", "standards/standards_matrix.md",
                 "visuals/fig_pipeline_overview.svg", "visuals/fig_readiness_radar.svg",
+                "visuals/fig_persona_scores.svg",
                 "visuals/fig_findings_heatmap.svg", "visuals/fig_severity_breakdown.svg",
                 "visuals/fig_score_progression.svg", "final_release_report.md",
                 "final_release_report.html", "findings.json", "remediation_plan.md",
@@ -435,8 +436,14 @@ class TestEndToEndPipeline(unittest.TestCase):
             self.assertEqual(cite["standard_citation_validity"], 1.0)
 
             html = (out_dir / "final_release_report.html").read_text(encoding="utf-8")
-            for marker in ("<svg", "applyFilters", "Release Blockers", "Template Exit Criteria Checklist", "Benchmark Defect Evaluation", "Executable Test Matrix"):
+            md = (out_dir / "final_release_report.md").read_text(encoding="utf-8")
+            for marker in ("<svg", "applyFilters", "Perspective Scorecards (0–10)", "Release Blockers", "Template Exit Criteria Checklist", "Benchmark Defect Evaluation", "Executable Test Matrix"):
                 self.assertIn(marker, html)
+            self.assertNotIn("Board Quality Score", html)
+            self.assertNotIn("ReleaseBoardReview Refinement History", html)
+            self.assertNotIn("ReleaseBoardReview Quality", md)
+            self.assertIn("Perspective Readiness Scores", md)
+            self.assertIn("5/5 archetypes", html)
 
             depth = evaluate_perspective_depth(report["perspectives"])
             self.assertEqual(depth["perspectives_present"], 7)

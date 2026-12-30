@@ -109,7 +109,7 @@
       "severity": "P3",
       "category": "Growth & Feedback Loop",
       "title": "In-product feedback widget and activation drop-off alerts not specified",
-      "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Event tracking taxonomy for `ai_override_clicked` and `quota_limit_hit` is pending review.\"",
+      "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Activation KPI: 60% of self-serve workspaces triage first incident within 24 hours.\"",
       "impact": "Slower feedback loop on real-world user friction during the highest-signal launch window.",
       "repro_steps": [
         "Check how a user reports an inaccurate AI result or broken workflow directly from the screen."
@@ -130,7 +130,7 @@
         "REQ-01"
       ],
       "confidence": "medium",
-      "verification_status": "dossier_gap",
+      "verification_status": "hypothesis_needs_verification",
       "user_archetype": "",
       "owner_role": "Ops",
       "effort": "XS",
@@ -149,7 +149,9 @@
       "corroborated_by": []
     }
   ],
-  "open_questions": [],
+  "open_questions": [
+    "Confirm live staging behavior for `OPS-03` (In-product feedback widget and activation drop-off alerts not specified) before release promotion."
+  ],
   "test_cases": [
     {
       "id": "OPS-01-TC",

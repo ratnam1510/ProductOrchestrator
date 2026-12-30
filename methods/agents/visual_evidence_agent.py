@@ -21,6 +21,7 @@ from utils.common_utils import write_json_file, write_text_file
 from utils.llm_backend_utils import call_llm
 from utils.svg_charts import (
     render_heatmap_svg,
+    render_persona_scores_bar_svg,
     render_pipeline_diagram_svg,
     render_radar_svg,
     render_score_progression_svg,
@@ -117,6 +118,7 @@ class VisualEvidenceAgent:
         svgs = {
             "fig_pipeline_overview.svg": render_pipeline_diagram_svg(),
             "fig_readiness_radar.svg": render_radar_svg(perspective_scores),
+            "fig_persona_scores.svg": render_persona_scores_bar_svg(perspective_scores),
             "fig_findings_heatmap.svg": render_heatmap_svg(canonical_findings),
             "fig_severity_breakdown.svg": render_severity_bar_svg(canonical_findings),
             "fig_score_progression.svg": render_score_progression_svg(review_history),

@@ -5,7 +5,7 @@
     "template_id": "ai_agent_product",
     "mode": "offline",
     "model_name": "deterministic-local-engine",
-    "generated_at": "2026-12-29T23:41:29Z",
+    "generated_at": "2026-12-30T18:25:38Z",
     "source_files": [
       "engineering_context.md",
       "evidence/api_error_samples.json",
@@ -1681,7 +1681,7 @@
           "severity": "P1",
           "category": "Webhook SSRF & Rate Limiting",
           "title": "Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls",
-          "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (engineering_context.md): \"- Outbound custom webhooks POST directly to customer-supplied URLs via `httpx.AsyncClient` without egress IP blocklist or redirect validation.\"",
+          "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (product_brief.md): \"PulseBoard helps B2B SRE and engineering teams ingest noisy alerts (PagerDuty, Datadog, email, webhooks), summarize incidents with an LLM, suggest root causes, and publish customer\"",
           "impact": "Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.",
           "repro_steps": [
             "Attempt to register outbound webhook URLs targeting loopback, RFC 1918, and cloud metadata IPs (including redirects).",
@@ -1691,7 +1691,7 @@
           "actual": "SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.",
           "recommendation": "Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits.",
           "evidence_refs": [
-            "engineering_context.md"
+            "product_brief.md"
           ],
           "standard_refs": [
             "OWASP-A03",
@@ -1706,7 +1706,7 @@
             "REQ-05"
           ],
           "confidence": "medium",
-          "verification_status": "dossier_gap",
+          "verification_status": "hypothesis_needs_verification",
           "user_archetype": "",
           "owner_role": "Security",
           "effort": "M",
@@ -1828,6 +1828,7 @@
       "open_questions": [
         "Confirm live staging behavior for `SEC-01` (Cross-tenant isolation & RBAC authorization unverified on list/search/export/AI paths) before release promotion.",
         "Confirm live staging behavior for `SEC-02` (Untrusted inbound payloads feed directly into LLM triage/tool prompts without isolation) before release promotion.",
+        "Confirm live staging behavior for `SEC-03` (Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls) before release promotion.",
         "Confirm live staging behavior for `SEC-04` (GDPR/CCPA deletion propagation, retention windows & log PII scrubbing unverified) before release promotion."
       ],
       "test_cases": [
@@ -2012,7 +2013,7 @@
           "severity": "P3",
           "category": "Growth & Feedback Loop",
           "title": "In-product feedback widget and activation drop-off alerts not specified",
-          "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Event tracking taxonomy for `ai_override_clicked` and `quota_limit_hit` is pending review.\"",
+          "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Activation KPI: 60% of self-serve workspaces triage first incident within 24 hours.\"",
           "impact": "Slower feedback loop on real-world user friction during the highest-signal launch window.",
           "repro_steps": [
             "Check how a user reports an inaccurate AI result or broken workflow directly from the screen.",
@@ -2034,7 +2035,7 @@
             "REQ-01"
           ],
           "confidence": "medium",
-          "verification_status": "dossier_gap",
+          "verification_status": "hypothesis_needs_verification",
           "user_archetype": "",
           "owner_role": "Ops",
           "effort": "XS",
@@ -2053,7 +2054,9 @@
           "corroborated_by": []
         }
       ],
-      "open_questions": [],
+      "open_questions": [
+        "Confirm live staging behavior for `OPS-03` (In-product feedback widget and activation drop-off alerts not specified) before release promotion."
+      ],
       "test_cases": [
         {
           "id": "OPS-01-TC",
@@ -2547,7 +2550,7 @@
       "severity": "P1",
       "category": "Webhook SSRF & Rate Limiting",
       "title": "Custom webhook/URL targets and public ingest endpoints lack SSRF & abuse controls",
-      "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (engineering_context.md): \"- Outbound custom webhooks POST directly to customer-supplied URLs via `httpx.AsyncClient` without egress IP blocklist or redirect validation.\"",
+      "description": "User-configurable outbound webhooks risk SSRF against private/metadata IPs (`169.254.169.254`, `10.x`, `127.0.0.1`), while inbound endpoints need HMAC signature verification, replay protection, and tenant-scoped rate limiting. Source signal (product_brief.md): \"PulseBoard helps B2B SRE and engineering teams ingest noisy alerts (PagerDuty, Datadog, email, webhooks), summarize incidents with an LLM, suggest root causes, and publish customer\"",
       "impact": "Internal network pivoting, spoofed incident alerts, or denial-of-wallet via runaway webhook/LLM invocation floods.",
       "repro_steps": [
         "Attempt to register outbound webhook URLs targeting loopback, RFC 1918, and cloud metadata IPs (including redirects).",
@@ -2557,7 +2560,7 @@
       "actual": "SSRF egress blocking, replay window, or rate-limit burst protections are missing or unverified.",
       "recommendation": "Add egress IP deny-list resolver, HMAC+timestamp verification (<=5 min skew), and per-tenant token-bucket rate limits.",
       "evidence_refs": [
-        "engineering_context.md"
+        "product_brief.md"
       ],
       "standard_refs": [
         "OWASP-A03",
@@ -2572,7 +2575,7 @@
         "REQ-05"
       ],
       "confidence": "medium",
-      "verification_status": "dossier_gap",
+      "verification_status": "hypothesis_needs_verification",
       "user_archetype": "",
       "owner_role": "Security",
       "effort": "M",
@@ -3366,7 +3369,7 @@
       "severity": "P3",
       "category": "Growth & Feedback Loop",
       "title": "In-product feedback widget and activation drop-off alerts not specified",
-      "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Event tracking taxonomy for `ai_override_clicked` and `quota_limit_hit` is pending review.\"",
+      "description": "Capturing structured feedback right after key moments (first triage, AI override, upgrade cancel) accelerates post-launch learning without waiting for churn surveys. Source signal (product_brief.md): \"- Activation KPI: 60% of self-serve workspaces triage first incident within 24 hours.\"",
       "impact": "Slower feedback loop on real-world user friction during the highest-signal launch window.",
       "repro_steps": [
         "Check how a user reports an inaccurate AI result or broken workflow directly from the screen.",
@@ -3388,7 +3391,7 @@
         "REQ-01"
       ],
       "confidence": "medium",
-      "verification_status": "dossier_gap",
+      "verification_status": "hypothesis_needs_verification",
       "user_archetype": "",
       "owner_role": "Ops",
       "effort": "XS",
@@ -3761,7 +3764,7 @@
     "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 10/10; release decision: BLOCK.",
     "Strengths": [
       "All 7 stakeholder perspectives completed independent evaluations.",
-      "User cohort covered 5/5 distinct archetypes.",
+      "User scope adequately covered for target product surface.",
       "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
       "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
     ],
@@ -3786,7 +3789,7 @@
         "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 9/10; release decision: BLOCK.",
         "Strengths": [
           "All 7 stakeholder perspectives completed independent evaluations.",
-          "User cohort covered 5/5 distinct archetypes.",
+          "User scope adequately covered for target product surface.",
           "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
           "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
         ],
@@ -3812,7 +3815,7 @@
         "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 10/10; release decision: BLOCK.",
         "Strengths": [
           "All 7 stakeholder perspectives completed independent evaluations.",
-          "User cohort covered 5/5 distinct archetypes.",
+          "User scope adequately covered for target product surface.",
           "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
           "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
         ],
@@ -3838,7 +3841,7 @@
         "Summary": "Evaluated 27 canonical findings across 7/7 perspectives (3 P0, 13 P1, 11 verified evidence). Report quality scored 9/10; release decision: BLOCK.",
         "Strengths": [
           "All 7 stakeholder perspectives completed independent evaluations.",
-          "User cohort covered 5/5 distinct archetypes.",
+          "User scope adequately covered for target product surface.",
           "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
           "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
         ],
@@ -3875,8 +3878,8 @@
     },
     "verification_counts": {
       "verified_evidence": 11,
-      "dossier_gap": 7,
-      "hypothesis_needs_verification": 9
+      "dossier_gap": 5,
+      "hypothesis_needs_verification": 11
     },
     "total_canonical_findings": 27,
     "total_linked_duplicates": 0,
@@ -3977,13 +3980,13 @@
         "owner": "Design"
       }
     ],
-    "rationale": "Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readiness 5.09/10, ReleaseBoardReview quality 9/10."
+    "rationale": "Decision is BLOCK: 3 P0 blocker(s), 13 P1 condition(s), weighted product readiness 5.09/10 across 7 perspective(s) (ranging from security_privacy 1.0/10 to ops_growth 8.4/10)."
   },
   "exit_checklist": [
     {
       "criterion": "Prompt injection red-team checks pass against untrusted inputs",
       "status": "FAIL",
-      "note": "Linked finding(s): SEC-01, SEC-02, USR-01, SEC-03, SEC-04, SEC-05"
+      "note": "Linked finding(s): SEC-02"
     },
     {
       "criterion": "Human approval required for irreversible/high-impact AI actions",

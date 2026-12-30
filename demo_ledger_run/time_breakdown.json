@@ -1,8 +1,8 @@
 {
   "TestPlanAgent": 0.0,
   "Parallel_Standards_And_Visuals": 0.001,
-  "PerspectiveTestingOrchestrator": 0.004,
+  "PerspectiveTestingOrchestrator": 0.006,
   "CalibrationRefinementAgent": 0.002,
   "Visuals_And_ReportCompiler": 0.004,
-  "Total_Seconds": 0.013
+  "Total_Seconds": 0.016
 }

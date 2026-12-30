@@ -1,9 +1,9 @@
 {
-  "Summary": "Evaluated 19 canonical findings across 7/7 perspectives (3 P0, 8 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
+  "Summary": "Evaluated 16 canonical findings across 7/7 perspectives (3 P0, 7 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
   "Strengths": [
     "All 7 stakeholder perspectives completed independent evaluations.",
     "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
-    "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
+    "Surfaced 3 inter-perspective trade-off tension(s) with resolution guidance."
   ],
   "Weaknesses": [
     "User cohort only covered 3/5 archetypes."
@@ -23,11 +23,11 @@
   "Decision": "BLOCK",
   "ensemble_reviews": [
     {
-      "Summary": "Evaluated 19 canonical findings across 7/7 perspectives (3 P0, 8 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
+      "Summary": "Evaluated 16 canonical findings across 7/7 perspectives (3 P0, 7 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
-        "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
+        "Surfaced 3 inter-perspective trade-off tension(s) with resolution guidance."
       ],
       "Weaknesses": [
         "User cohort only covered 3/5 archetypes."
@@ -48,11 +48,11 @@
       "reviewer_persona": "Principal Security & Reliability Skeptic"
     },
     {
-      "Summary": "Evaluated 19 canonical findings across 7/7 perspectives (3 P0, 8 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
+      "Summary": "Evaluated 16 canonical findings across 7/7 perspectives (3 P0, 7 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
-        "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
+        "Surfaced 3 inter-perspective trade-off tension(s) with resolution guidance."
       ],
       "Weaknesses": [
         "User cohort only covered 3/5 archetypes."
@@ -73,11 +73,11 @@
       "reviewer_persona": "VP of Product & Customer Experience"
     },
     {
-      "Summary": "Evaluated 19 canonical findings across 7/7 perspectives (3 P0, 8 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
+      "Summary": "Evaluated 16 canonical findings across 7/7 perspectives (3 P0, 7 P1, 1 verified evidence). Report quality scored 8/10; release decision: BLOCK.",
       "Strengths": [
         "All 7 stakeholder perspectives completed independent evaluations.",
         "100% of referenced standard IDs resolve cleanly to verified standards_map.json.",
-        "Surfaced 4 inter-perspective trade-off tension(s) with resolution guidance."
+        "Surfaced 3 inter-perspective trade-off tension(s) with resolution guidance."
       ],
       "Weaknesses": [
         "User cohort only covered 3/5 archetypes."

@@ -1,8 +1,8 @@
 {
   "perspective": "engineer",
   "role_title": "Software Engineer",
-  "executive_summary": "Identified 4 Software Engineer finding(s) (1 P0, 1 P1, 2 P2) with readiness score 4.6/10 (BLOCK).",
-  "readiness_score": 4.6,
+  "executive_summary": "Identified 3 Software Engineer finding(s) (1 P0, 0 P1, 2 P2) with readiness score 5.8/10 (BLOCK).",
+  "readiness_score": 5.8,
   "verdict": "BLOCK",
   "strengths": [
     "Dossier provides structured source files (product_brief.md, spec_and_flows.md, engineering_context.md, release_guidelines.md) enabling traceable Software Engineer analysis.",
@@ -53,55 +53,6 @@
         "webhook",
         "duplicate",
         "retry"
-      ],
-      "is_fallback": false,
-      "duplicate_of": "",
-      "cluster_id": "",
-      "corroborated_by": []
-    },
-    {
-      "id": "ENG-02",
-      "perspective": "engineer",
-      "severity": "P1",
-      "category": "Resilience & External Fallbacks",
-      "title": "Upstream LLM/third-party timeouts & malformed outputs lack bounded fallback path",
-      "description": "Core workflows depend on external LLM or SaaS webhook APIs; without strict timeouts, retries with jitter, schema validation, and deterministic fallback, upstream hiccups stall the whole request. Source signal (spec_and_flows.md): \"- **REQ-02 (MUST):** Return uniform RFC 9457 `application/problem+json` errors with `X-Request-Id` and `Retry-After` on 429s.\"",
-      "impact": "Cascading latency spikes, worker exhaustion, and failed incident triage during vendor incidents (when users need the tool most!).",
-      "repro_steps": [
-        "Inject 30s latency, HTTP 429, HTTP 503, and truncated/invalid JSON from upstream LLM/integration.",
-        "Measure request duration, HTTP status returned, worker pool saturation, and UI experience."
-      ],
-      "expected": "Bounded timeout (e.g., 8–12s), jittered retry on transient codes, schema validation, circuit breaker, and rule-based/raw fallback.",
-      "actual": "Evidence logs or specs show upstream timeouts/unhandled exceptions degrading core workflows.",
-      "recommendation": "Wrap external calls with timeout + exponential backoff + schema validation + deterministic non-AI fallback queue.",
-      "evidence_refs": [
-        "spec_and_flows.md"
-      ],
-      "standard_refs": [
-        "ISO25010-REL",
-        "RFC-9457"
-      ],
-      "flow_ids": [
-        "FLOW-01"
-      ],
-      "requirement_ids": [
-        "REQ-02"
-      ],
-      "confidence": "medium",
-      "verification_status": "hypothesis_needs_verification",
-      "user_archetype": "",
-      "owner_role": "Backend",
-      "effort": "M",
-      "test_type": "chaos",
-      "automation_hint": "Integration fault-injection tests asserting graceful fallback under 429/503/timeout/invalid JSON.",
-      "tags": [
-        "timeout",
-        "fallback",
-        "llm",
-        "retry",
-        "circuit",
-        "outage",
-        "429"
       ],
       "is_fallback": false,
       "duplicate_of": "",
@@ -204,7 +155,6 @@
     }
   ],
   "open_questions": [
-    "Confirm live staging behavior for `ENG-02` (Upstream LLM/third-party timeouts & malformed outputs lack bounded fallback path) before release promotion.",
     "Confirm live staging behavior for `ENG-03` (Inconsistent API error responses lack correlation IDs and standard problem details) before release promotion.",
     "Confirm live staging behavior for `ENG-04` (Unbounded payloads, pagination limits, and timezone/DST edge cases unverified) before release promotion."
   ],
@@ -222,19 +172,6 @@
         "Repeat with stale/out-of-order event timestamps."
       ],
       "expected_result": "Exactly one canonical record and side effect created; duplicate deliveries return 200/202 safely with no re-execution."
-    },
-    {
-      "id": "ENG-02-TC",
-      "flow_id": "FLOW-01",
-      "title": "Verify: Upstream LLM/third-party timeouts & malformed outputs lack bounded fallback path",
-      "priority": "P1",
-      "type": "chaos",
-      "preconditions": "Staging environment matching production config; target standard(s): ISO25010-REL, RFC-9457.",
-      "steps": [
-        "Inject 30s latency, HTTP 429, HTTP 503, and truncated/invalid JSON from upstream LLM/integration.",
-        "Measure request duration, HTTP status returned, worker pool saturation, and UI experience."
-      ],
-      "expected_result": "Bounded timeout (e.g., 8–12s), jittered retry on transient codes, schema validation, circuit breaker, and rule-based/raw fallback."
     },
     {
       "id": "ENG-03-TC",
