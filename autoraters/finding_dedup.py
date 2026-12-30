@@ -22,16 +22,48 @@ STOPWORDS = {
 }
 
 
+_SYNONYMS: Dict[str, str] = {
+    "tsc": "typescript",
+    "skip": "disable",
+    "omit": "disable",
+    "absent": "missing",
+    "a11y": "accessibility",
+    "authz": "authorization",
+    "authn": "authentication",
+    "vocab": "jargon",
+    "vocabulary": "jargon",
+    "terminology": "jargon",
+    "wording": "jargon",
+    "tracing": "requestid",
+    "correlation": "requestid",
+    "chat": "ai",
+    "llm": "ai",
+    "outlines": "focus",
+    "outline": "focus",
+    "ring": "focus",
+    "rings": "focus",
+    "hang": "wait",
+    "latency": "wait",
+    "unbounded": "unlimited",
+}
+
+
 def _stem(word: str) -> str:
     """Lightweight deterministic suffix stemmer (zero external dependencies)."""
     for suffix in ("ization", "ation", "ition", "ment", "ness", "able", "ible", "ing", "ies", "ion", "ers", "ed", "es", "s"):
         if len(word) > len(suffix) + 3 and word.endswith(suffix):
-            return word[: -len(suffix)]
-    return word
+            word = word[: -len(suffix)]
+            break
+    return _SYNONYMS.get(word, word)
 
 
 def _tokens(text: str) -> Set[str]:
-    words = re.findall(r"[a-z0-9]{3,}", text.lower())
+    norm = text.lower()
+    norm = re.sub(r"x[-_\s]?request[-_\s]?id", "requestid", norm)
+    norm = re.sub(r"request[-_\s]?id", "requestid", norm)
+    norm = re.sub(r"focus[-_\s]?(?:outline|ring)s?", "focus", norm)
+    norm = re.sub(r"type\s?check(?:ing|s)?", "typescript", norm)
+    words = re.findall(r"[a-z0-9]{3,}", norm)
     return {_stem(w) for w in words if w not in STOPWORDS}
 
 
@@ -94,12 +126,17 @@ def deduplicate_and_cluster(
             ovl = _overlap_coeff(item_tok, lead_tok)
             sim = 0.65 * jac + 0.35 * ovl
             std_overlap = len(item_stds & set(lead.get("standard_refs", [])))
+            tag_overlap = len(
+                {_stem(t.lower()) for t in item.get("tags", [])}
+                & {_stem(t.lower()) for t in lead.get("tags", [])}
+            )
             flow_overlap = bool(item_flows & set(lead.get("flow_ids", [])))
             req_overlap = bool(item_reqs & set(lead.get("requirement_ids", [])))
             ev_overlap = bool(item_evs & set(lead.get("evidence_refs", [])))
             boost = 0.0
-            if sim >= 0.16:
+            if sim >= 0.14:
                 boost += min(0.16, 0.08 * std_overlap)
+                boost += min(0.10, 0.05 * tag_overlap)
                 boost += 0.05 if flow_overlap else 0.0
                 boost += 0.05 if req_overlap else 0.0
                 boost += 0.04 if ev_overlap else 0.0

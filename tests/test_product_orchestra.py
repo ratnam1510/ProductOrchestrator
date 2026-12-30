@@ -639,6 +639,56 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
         self.assertIn("SEC-05", chk[0]["note"])
         self.assertNotIn("SEC-01", chk[0]["note"])
 
+    def test_dedup_synonym_canonicalization_merges_eslint_tsc_variants(self) -> None:
+        from autoraters.finding_dedup import deduplicate_and_cluster
+        items = [
+            {
+                "id": "QA-01", "perspective": "qa_sre", "severity": "P0",
+                "category": "CI Quality",
+                "title": "Frontend skips eslint/tsc on build",
+                "standard_refs": ["ISO25010-REL"], "flow_ids": ["FLOW-06"], "requirement_ids": ["REQ-06"],
+                "evidence_refs": ["next.config.ts"], "tags": ["ci", "eslint", "tsc"],
+            },
+            {
+                "id": "ENG-02", "perspective": "engineer", "severity": "P1",
+                "category": "Build Safety",
+                "title": "Web builds disable ESLint and TypeScript checks",
+                "standard_refs": ["ISO25010-REL"], "flow_ids": ["FLOW-06"], "requirement_ids": ["REQ-06"],
+                "evidence_refs": ["next.config.ts"], "tags": ["build", "eslint", "typescript"],
+            },
+        ]
+        canon, stats = deduplicate_and_cluster(items)
+        self.assertEqual(stats["canonical_count"], 1)
+        self.assertEqual(stats["merged_duplicates"], 1)
+        self.assertEqual(canon[0]["id"], "QA-01")
+        self.assertEqual(canon[0]["corroborated_by"], ["engineer"])
+
+    def test_offline_engine_new_rules_trigger_on_relevant_signals(self) -> None:
+        from utils.offline_engine import build_offline_perspective_report, build_offline_test_plan
+        from utils.standards_kb import STANDARDS_KB
+        dossier = {
+            "product_name": "TestApp",
+            "docs": {
+                "product_brief": "Landing page value proposition is ambiguous; unresolved TBD scope contradiction.",
+                "spec_and_flows": "Navigation redirect chains and inconsistent microcopy jargon appear on setup.",
+                "engineering_context": "Forward-only schema migration at startup, stale cache invalidation, and staging-vs-prod config drift with flaky E2E checks.",
+            },
+            "doc_paths": {"product_brief": "product_brief.md", "spec_and_flows": "spec_and_flows.md", "engineering_context": "engineering_context.md"},
+            "evidence_texts": {},
+            "extras": {},
+            "evidence_files": [],
+            "all_source_refs": ["product_brief.md", "spec_and_flows.md", "engineering_context.md"],
+        }
+        plan = build_offline_test_plan(dossier, "ga_launch", {})
+        pm_ids = {f["id"] for f in build_offline_perspective_report("product_manager", dossier, plan, STANDARDS_KB)["findings"]}
+        ux_ids = {f["id"] for f in build_offline_perspective_report("ux_design", dossier, plan, STANDARDS_KB)["findings"]}
+        eng_ids = {f["id"] for f in build_offline_perspective_report("engineer", dossier, plan, STANDARDS_KB)["findings"]}
+        qa_ids = {f["id"] for f in build_offline_perspective_report("qa_sre", dossier, plan, STANDARDS_KB)["findings"]}
+        self.assertTrue({"PM-05", "PM-06"}.issubset(pm_ids))
+        self.assertTrue({"UX-04", "UX-05"}.issubset(ux_ids))
+        self.assertTrue({"ENG-05", "ENG-06"}.issubset(eng_ids))
+        self.assertTrue({"QA-04", "QA-05"}.issubset(qa_ids))
+
 
 if __name__ == "__main__":
     unittest.main()
