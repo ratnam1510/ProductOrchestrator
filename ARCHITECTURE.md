@@ -13,7 +13,7 @@ This document details how every core design pattern from `google-research/paper-
 | `methods/agents/plotting_agent.py` (PaperBanana) | `methods/agents/visual_evidence_agent.py` + `utils/svg_charts.py` | Generates vector visualizations with a self-critique pass (valid XML, ARIA labels, count integrity) |
 | `methods/agents/section_writing_agent.py` | `methods/agents/perspective_runner.py` | Dispatches 7 specialized persona agents in parallel with strict persona isolation |
 | `autoraters/agent_review.py` | `autoraters/release_board_review.py` | 3-persona reviewer ensemble + VP Area Chair meta-reviewer; averages numerical axes & enforces gate invariants |
-| `methods/agents/content_refinement_agent.py` | `methods/agents/refinement_agent.py` | Monotonic iterative loop: accepts score increases or neutral non-degrading improvements; reverts & stops on degradation |
+| `methods/agents/content_refinement_agent.py` | `methods/agents/refinement_agent.py` | Fresh adversarial refuter per finding (`KILL` / `DOWNGRADE` / `KEEP`) instead of self-refinement |
 | `autoraters/citation_f1.py` | `autoraters/evidence_f1.py` | Audits `standard_refs`/`evidence_refs` validity and computes Recall/Precision/F1 against ground-truth defect benchmarks |
 | `autoraters/lit_review_quality.py` | `autoraters/perspective_depth.py` | Scores per-perspective breadth, evidence density, automation hints, and user-archetype coverage |
 | `autoraters/sxs_paper_quality.py` | `autoraters/sxs_report_quality.py` | Side-by-side comparison judge between two test reports or releases |
@@ -26,4 +26,4 @@ This document details how every core design pattern from `google-research/paper-
 2. **Inter-Perspective Tension Detection**: Explicitly surfaces healthy conflicts (e.g., *Security Friction vs. Fast Activation*, *Power-User Density vs. Novice Comprehension*, *AI Speed vs. Human-in-the-Loop Reliability*) with concrete resolutions.
 3. **Requirements Traceability Matrix**: Every `REQ-*` links to `FLOW-*`, canonical finding IDs, highest severity, and gate status (`BLOCKED` / `CONDITIONAL` / `MONITOR` / `UNVERIFIED`).
 4. **Hard Release Gate Invariant**: `BLOCK` is mathematically enforced whenever any open `P0` exists—neither an LLM reviewer nor a heuristic pass can override a P0 blocker into `SHIP`.
-5. **Three Execution Modes**: `offline` (zero-dependency deterministic CI/baseline), `api` (parallel multi-LLM via pure stdlib HTTP), and `handoff` (interactive coding/browser agent prompt packs).
+5. **Two Execution Modes**: `handoff` (the host agent spawns one subagent per persona and per refuter; the CLI waits for every answer and never fills gaps with made-up findings) and `api` (the CLI calls a signed-in `claude`/`codex`/`grok` CLI or an API provider itself).

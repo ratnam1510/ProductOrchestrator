@@ -14,8 +14,6 @@ To keep latency & quota tight while remaining 100% scientifically rigorous:
   - Extracts `no_refinement` (exact `v0` review before refinement), `pm_only`
     (live `grok-4.7` PM report alone), and `eng_only` (live `grok-4.7` Eng report
     alone) for exact apples-to-apples comparison against the live 7-POV ensemble.
-  - Also compares directly against the `offline` deterministic engine on the
-    exact same 4 cases.
 """
 
 from __future__ import annotations
@@ -101,7 +99,7 @@ def main() -> int:
     out_root.mkdir(parents=True, exist_ok=True)
 
     per_case: List[Dict[str, Any]] = []
-    systems = ("grok_po_full", "grok_no_refinement", "grok_pm_only", "grok_eng_only", "offline_po")
+    systems = ("grok_po_full", "grok_no_refinement", "grok_pm_only", "grok_eng_only")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -137,16 +135,6 @@ def main() -> int:
             final_overall = float(live_rep["final_review"].get("Overall", 0))
             final_decision = live_rep["executive_verdict"]["decision"]
 
-            # Offline comparison on exact same case
-            off_res = run_product_evaluation(
-                dossier_dir=case_dir,
-                template=case["template"],
-                output_dir=tmp_path / f"{cid}_offline",
-                mode="offline",
-                max_reflections=1,
-            )
-            off_rep = load_json_file(off_res["output_paths"]["findings_json"])
-
             sys_metrics = {
                 "grok_po_full": {
                     **_score_subset(
@@ -166,19 +154,11 @@ def main() -> int:
                 ),
                 "grok_pm_only": _score_subset(persp, ["product_manager"], gt, case["expected_decision"], stds_map, valid_refs, rubric),
                 "grok_eng_only": _score_subset(persp, ["engineer"], gt, case["expected_decision"], stds_map, valid_refs, rubric),
-                "offline_po": _score_subset(
-                    off_rep["perspectives"], list(ALL_PERSPECTIVES), gt, case["expected_decision"],
-                    load_json_file(Path(off_res["output_dir"]) / "standards" / "standards_map.json"),
-                    valid_refs, rubric,
-                    override_decision=off_rep["executive_verdict"]["decision"],
-                    override_quality=float(off_rep["final_review"].get("Overall", 0)),
-                ),
             }
             print(
                 f"    DONE in {live_sec}s | expected={case['expected_decision']} | "
                 f"grok={final_decision} (q={final_overall}, rec={sys_metrics['grok_po_full']['recall']}, "
-                f"dupes={sys_metrics['grok_po_full']['merged_dupes']}) | "
-                f"offline={off_rep['executive_verdict']['decision']}",
+                f"dupes={sys_metrics['grok_po_full']['merged_dupes']})",
                 flush=True,
             )
             per_case.append({
@@ -224,7 +204,6 @@ def main() -> int:
         "grok_no_refinement": "#0284c7",
         "grok_pm_only": "#d97706",
         "grok_eng_only": "#ea580c",
-        "offline_po": "#64748b",
     }
     svg_rec = _bar_chart_svg(f"LIVE {args.model_name}: Defect Recall (3 Defect Cases)", [(s, summary[s]["recall"], colors[s]) for s in systems], 1.0)
     svg_acc = _bar_chart_svg(f"LIVE {args.model_name}: Release Gate Accuracy (4 Cases)", [(s, summary[s]["gate_accuracy"], colors[s]) for s in systems], 1.0)
@@ -250,19 +229,17 @@ def main() -> int:
         )
     md.extend([
         "",
-        "## Per-Case Decisions (`grok-4.7` vs. `offline`)",
+        "## Per-Case Decisions",
         "",
-        "| Case | Template | Expected | `grok_po_full` | `offline_po` | Recall (Grok) | Dupes Merged | Tensions | v0→v1 Quality | Latency |",
-        "|---|---|---|---|---|---:|---:|---:|---|---:|",
+        "| Case | Template | Expected | `grok_po_full` | Recall | Dupes Merged | Tensions | v0→v1 Quality | Latency |",
+        "|---|---|---|---|---:|---:|---:|---|---:|",
     ])
     for c in per_case:
         g = c["systems"]["grok_po_full"]
-        o = c["systems"]["offline_po"]
         rec_s = f"{g['recall']:.0%}" if g["recall"] is not None else "n/a"
         gm = "PASS" if g["decision_match"] else "MISS"
-        om = "PASS" if o["decision_match"] else "MISS"
         md.append(
-            f"| `{c['id']}` | `{c['template']}` | `{c['expected_decision']}` | `{g['decision']}` ({gm}) | `{o['decision']}` ({om}) | {rec_s} | {g['merged_dupes']} | {g['tensions']} | {g['v0_quality']:.0f}→{g['v_final_quality']:.0f} | {g['latency_sec']:.1f}s |"
+            f"| `{c['id']}` | `{c['template']}` | `{c['expected_decision']}` | `{g['decision']}` ({gm}) | {rec_s} | {g['merged_dupes']} | {g['tensions']} | {g['v0_quality']:.0f}→{g['v_final_quality']:.0f} | {g['latency_sec']:.1f}s |"
         )
     md.append("")
     write_text_file(out_root / "live_benchmark_report.md", "\n".join(md))

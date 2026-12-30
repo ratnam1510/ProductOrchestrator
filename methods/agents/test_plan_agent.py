@@ -15,19 +15,17 @@ from methods.prompts.test_plan_agent import TEST_PLAN_SYSTEM_PROMPT
 from schemas.contracts import validate_test_plan
 from utils.common_utils import (
     combined_dossier_text,
-    load_json_file,
     write_json_file,
-    write_text_file,
 )
 from utils.llm_backend_utils import call_llm
-from utils.offline_engine import build_offline_test_plan
+from utils.dossier_analysis import build_test_plan
 
 
 class TestPlanAgent:
     def __init__(
         self,
-        mode: str = "offline",
-        model_name: str = "gemini-2.5-pro",
+        mode: str = "api",
+        model_name: Optional[str] = None,
         provider: Optional[str] = None,
     ):
         self.mode = mode
@@ -54,19 +52,7 @@ class TestPlanAgent:
             for e in dossier.get("evidence_files", [])
             if e.get("kind") == "image"
         ]
-        if self.mode == "handoff" and handoff_dir is not None:
-            h_dir = Path(handoff_dir)
-            h_dir.mkdir(parents=True, exist_ok=True)
-            write_text_file(
-                h_dir / "test_plan_prompt.md",
-                f"# SYSTEM\n\n{TEST_PLAN_SYSTEM_PROMPT}\n\n# USER\n\n{prompt}\n",
-            )
-            resp_path = h_dir / "test_plan_response.json"
-            if resp_path.exists():
-                plan = load_json_file(resp_path)
-            else:
-                plan = build_offline_test_plan(dossier, template_id, rubric)
-        elif self.mode == "api":
+        if self.mode == "api":
             res = call_llm(
                 prompt=prompt,
                 model_name=self.model_name,
@@ -78,14 +64,15 @@ class TestPlanAgent:
             )
             plan = res["parsed_response"]
         else:
-            plan = build_offline_test_plan(dossier, template_id, rubric)
+            # Handoff: the plan is parsed from the dossier so the host agent only has to run personas.
+            plan = build_test_plan(dossier, template_id, rubric)
 
         if not isinstance(plan, dict):
             plan = {}
         errors = validate_test_plan(plan)
         if errors:
             # Repair deterministically if an LLM/handoff omitted minor keys
-            fallback = build_offline_test_plan(dossier, template_id, rubric)
+            fallback = build_test_plan(dossier, template_id, rubric)
             for k, v in fallback.items():
                 plan.setdefault(k, v)
             if isinstance(plan.get("perspective_plans"), dict):

@@ -263,10 +263,6 @@ def format_terminal_summary(result: Dict[str, Any], report: Dict[str, Any]) -> s
         lines.append(
             f"Refuter     : {r_sum['checked']} checked -> {r_sum.get('killed', 0)} killed, {r_sum.get('downgraded', 0)} downgraded, {r_sum.get('kept', 0)} kept"
         )
-    if meta.get("mode") == "offline":
-        lines.append(
-            "Note        : offline mode uses real collector hits (scanner/prober/Playwright) + deterministic rules; use --mode handoff or --mode api for deep PM/UX/code reasoning."
-        )
     if report.get("refuter_kill_list"):
         lines.append("\nRefuter Kill List:")
         for k in report["refuter_kill_list"][:6]:
@@ -294,8 +290,8 @@ def run_target_evaluation(
     target: str,
     template: str = "auto",
     output_dir: Optional[str | Path] = None,
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "api",
+    model_name: Optional[str] = None,
     reflection_model_name: Optional[str] = None,
     provider: Optional[str] = None,
     max_reflections: int = 2,
@@ -313,6 +309,7 @@ def run_target_evaluation(
     repo_scan: Optional[Dict[str, Any]] = None
     http_probe: Optional[Dict[str, Any]] = None
     browser_cap: Optional[Dict[str, Any]] = None
+    code_dir: Optional[str] = None
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -324,7 +321,10 @@ def run_target_evaluation(
                 if (dossier_dir / f).exists()
             )
         elif target_type == "git_url":
-            cloned = _clone_git_repo(target, tmp_path / "repo")
+            # Handoff keeps the clone so subagents can read the real code (and reruns skip cloning).
+            dest = (out / "repo") if mode == "handoff" else (tmp_path / "repo")
+            cloned = dest if (dest / ".git").exists() else _clone_git_repo(target, dest)
+            code_dir = str(cloned)
             dossier_dir = tmp_path / "auto_dossier"
             dossier_dir.mkdir(parents=True, exist_ok=True)
             repo_scan = scan_codebase_repo(cloned, dossier_dir / "evidence")
@@ -332,6 +332,7 @@ def run_target_evaluation(
             blob = (dossier_dir / "product_brief.md").read_text(encoding="utf-8") + "\n" + (dossier_dir / "engineering_context.md").read_text(encoding="utf-8")
         elif target_type == "local_repo":
             repo_path = Path(target).resolve()
+            code_dir = str(repo_path)
             dossier_dir = tmp_path / "auto_dossier"
             dossier_dir.mkdir(parents=True, exist_ok=True)
             repo_scan = scan_codebase_repo(repo_path, dossier_dir / "evidence")
@@ -363,6 +364,7 @@ def run_target_evaluation(
             max_reflections=max_reflections,
             max_workers=max_workers,
             perspectives=perspectives,
+            code_dir=code_dir,
         )
 
     res["target"] = target
@@ -370,6 +372,13 @@ def run_target_evaluation(
     res["template_selected"] = chosen_template
     if browser_cap is not None:
         res["browser_capture_status"] = browser_cap.get("status")
+    if res["status"] != "complete":
+        res["summary_text"] = (
+            f"Waiting on your agent: {len(res['pending'])} {res['stage']} to run.\n"
+            f"Open {res['tasks_file']}, spawn one subagent per prompt, save each JSON response,\n"
+            f"then re-run this exact same command (same flags, same --out {out})."
+        )
+        return res
     report = load_json_file(res["output_paths"]["findings_json"])
     res["summary_text"] = format_terminal_summary(res, report)
     return res

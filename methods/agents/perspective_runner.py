@@ -31,15 +31,15 @@ from utils.common_utils import (
     write_text_file,
 )
 from utils.llm_backend_utils import call_llm
-from utils.offline_engine import build_offline_perspective_report
+from utils.dossier_analysis import build_collector_findings
 from utils.standards_kb import get_standards_for_perspective
 
 
 class PerspectiveTestingOrchestrator:
     def __init__(
         self,
-        mode: str = "offline",
-        model_name: str = "gemini-2.5-pro",
+        mode: str = "api",
+        model_name: Optional[str] = None,
         provider: Optional[str] = None,
         max_workers: int = 4,
     ):
@@ -78,35 +78,27 @@ class PerspectiveTestingOrchestrator:
         template_guidelines: str,
         output_dir: Path,
         handoff_dir: Optional[Path] = None,
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         dossier_images = [
             str(Path(dossier["root"]) / e["path"])
             for e in dossier.get("evidence_files", [])
             if e.get("kind") == "image"
         ]
-        # In handoff mode, emit prompt packs and consume any completed JSON files
-        if self.mode == "handoff" and handoff_dir is not None:
-            sys_prompt = build_perspective_system_prompt(perspective)
-            user_prompt = self._build_user_prompt(
-                perspective, dossier, test_plan, standards_map, template_guidelines
-            )
+        sys_prompt = build_perspective_system_prompt(perspective)
+        user_prompt = self._build_user_prompt(
+            perspective, dossier, test_plan, standards_map, template_guidelines
+        )
+        if self.mode == "handoff":
+            # Emit the prompt for the host agent's subagent; None means still pending.
             write_text_file(
                 handoff_dir / f"{perspective}_prompt.md",
                 f"# SYSTEM\n\n{sys_prompt}\n\n# USER\n\n{user_prompt}\n",
             )
             expected_file = handoff_dir / f"{perspective}_response.json"
-            if expected_file.exists():
-                report = load_json_file(expected_file)
-            else:
-                report = build_offline_perspective_report(
-                    perspective, dossier, test_plan, standards_map
-                )
-                report["_handoff_status"] = "pending_external_agent_response"
-        elif self.mode == "api":
-            sys_prompt = build_perspective_system_prompt(perspective)
-            user_prompt = self._build_user_prompt(
-                perspective, dossier, test_plan, standards_map, template_guidelines
-            )
+            if not expected_file.exists():
+                return None
+            report = load_json_file(expected_file)
+        else:
             res = call_llm(
                 prompt=user_prompt,
                 model_name=self.model_name,
@@ -117,10 +109,6 @@ class PerspectiveTestingOrchestrator:
                 image_paths=dossier_images or None,
             )
             report = res["parsed_response"]
-        else:
-            report = build_offline_perspective_report(
-                perspective, dossier, test_plan, standards_map
-            )
 
         # Defensively normalize report + every finding so partial LLM/handoff responses never crash
         if not isinstance(report, dict):
@@ -151,6 +139,12 @@ class PerspectiveTestingOrchestrator:
             for idx, f in enumerate(raw_findings, 1)
         ]
 
+        # Real scanner/prober/browser hits are facts: always include them.
+        seen = {f["id"] for f in report["findings"]}
+        for cf in build_collector_findings(perspective, dossier, test_plan, standards_map):
+            if cf["id"] not in seen:
+                report["findings"].append(normalize_finding(cf, perspective=perspective, allowed_standard_ids=allowed, fallback_id=cf["id"]))
+
         errs = validate_perspective_report(report, allowed_standard_ids=allowed)
         if errs:
             report.setdefault("_validation_warnings", errs)
@@ -177,11 +171,13 @@ class PerspectiveTestingOrchestrator:
         targets = [p for p in (perspectives or list(ALL_PERSPECTIVES)) if p in ALL_PERSPECTIVES]
         results: Dict[str, Dict[str, Any]] = {}
 
-        if len(targets) <= 1 or self.mode == "offline":
+        if len(targets) <= 1 or self.mode == "handoff":
             for pov in targets:
-                results[pov] = self._run_one(
+                rep = self._run_one(
                     pov, dossier, test_plan, standards_map, template_guidelines, out, h_dir
                 )
+                if rep is not None:
+                    results[pov] = rep
         else:
             with ThreadPoolExecutor(max_workers=min(self.max_workers, len(targets))) as ex:
                 futures = {

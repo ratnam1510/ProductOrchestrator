@@ -74,34 +74,48 @@ def _encode_image_paths(image_paths: Optional[List[str | Path]]) -> List[Tuple[s
     return encoded
 
 
-def _detect_provider(model_name: str, explicit_provider: Optional[str] = None) -> str:
-    if explicit_provider:
-        return explicit_provider.lower()
-    m = model_name.lower()
-    if "grok" in m and shutil.which("grok") and not os.environ.get("XAI_API_KEY"):
-        return "grok_cli"
-    if "claude" in m:
-        if os.environ.get("ANTHROPIC_API_KEY"):
-            return "anthropic"
-        if shutil.which("claude"):
-            return "claude_cli"
-        return "anthropic"
-    if any(k in m for k in ("gpt", "o1", "o3", "o4")):
-        if os.environ.get("OPENAI_API_KEY"):
-            return "openai"
-        if shutil.which("codex"):
-            return "codex_cli"
-        return "openai"
-    if os.environ.get("OPENAI_BASE_URL") and not os.environ.get("GEMINI_API_KEY"):
-        return "openai_compat"
-    return "gemini"
+PROVIDERS = ("claude_cli", "codex_cli", "grok_cli", "anthropic", "openai", "gemini", "openai_compat")
+CLI_EXES = {"claude_cli": "claude", "codex_cli": "codex", "grok_cli": "grok"}
+API_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "openai_compat": "OPENAI_BASE_URL"}
+
+
+def _timeout() -> int:
+    return int(os.environ.get("PO_TIMEOUT", "600"))
+
+
+def detect_provider(model_name: Optional[str] = None, explicit_provider: Optional[str] = None) -> Optional[str]:
+    """Pick a backend: --provider / PO_PROVIDER, else a hint from the model name,
+    else the first signed-in agent CLI on PATH, else the first API key in env.
+    Returns None when nothing is available."""
+    explicit = (explicit_provider or os.environ.get("PO_PROVIDER", "")).strip().lower()
+    if explicit:
+        if explicit not in PROVIDERS:
+            raise ValueError(f"Unknown provider '{explicit}'. Choose one of: {', '.join(PROVIDERS)}")
+        return explicit
+    m = (model_name or os.environ.get("PO_MODEL", "")).lower()
+    hints = (("claude", ("claude_cli", "anthropic")), ("gpt", ("codex_cli", "openai")),
+             ("codex", ("codex_cli", "openai")), ("grok", ("grok_cli",)), ("gemini", ("gemini",)))
+    for word, candidates in hints:
+        if word in m:
+            # An explicitly set API key wins for that family, then its CLI.
+            for c in sorted(candidates, key=lambda c: c in CLI_EXES):
+                if (c in CLI_EXES and shutil.which(CLI_EXES[c])) or os.environ.get(API_KEYS.get(c, ""), "").strip():
+                    return c
+            return candidates[-1]
+    for prov, exe in CLI_EXES.items():
+        if shutil.which(exe):
+            return prov
+    for prov, key in API_KEYS.items():
+        if os.environ.get(key, "").strip():
+            return prov
+    return None
 
 
 def _call_grok_cli(
     prompt: str,
     model_name: str,
     system_instruction: Optional[str],
-    timeout: int = 240,
+    timeout: Optional[int] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     exe = shutil.which("grok")
     if not exe:
@@ -112,7 +126,7 @@ def _call_grok_cli(
         p_file.write_text(prompt, encoding="utf-8")
         cmd = [
             exe,
-            "-m", model_name,
+            *(["-m", model_name] if model_name else []),
             "--no-memory",
             "--no-subagents",
             "--disable-web-search",
@@ -128,7 +142,7 @@ def _call_grok_cli(
             cmd,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=timeout or _timeout(),
             cwd=str(tmp_path),
         )
     if proc.returncode != 0:
@@ -148,15 +162,15 @@ def _call_claude_cli(
     prompt: str,
     model_name: str,
     system_instruction: Optional[str],
-    timeout: int = 240,
+    timeout: Optional[int] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("`claude` CLI not found on PATH.")
-    cmd = [exe, "-p", "--model", model_name, "--output-format", "text"]
+    cmd = [exe, "-p", *(["--model", model_name] if model_name else []), "--output-format", "text"]
     if system_instruction:
         cmd.extend(["--system-prompt", system_instruction])
-    proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout)
+    proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout or _timeout())
     if proc.returncode != 0:
         raise RuntimeError(f"claude CLI exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:800]}")
     return proc.stdout, {}
@@ -166,7 +180,7 @@ def _call_codex_cli(
     prompt: str,
     model_name: str,
     system_instruction: Optional[str],
-    timeout: int = 240,
+    timeout: Optional[int] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     exe = shutil.which("codex")
     if not exe:
@@ -174,8 +188,9 @@ def _call_codex_cli(
     full_prompt = f"{system_instruction}\n\n{prompt}" if system_instruction else prompt
     with tempfile.TemporaryDirectory() as tmp:
         out_file = Path(tmp) / "last_message.txt"
-        cmd = [exe, "exec", "-m", model_name, "-o", str(out_file), "-"]
-        proc = subprocess.run(cmd, input=full_prompt, capture_output=True, text=True, timeout=timeout)
+        cmd = [exe, "exec", "-c", "approval_policy=\"never\"", "--sandbox", "read-only", "--skip-git-repo-check",
+               *(["-m", model_name] if model_name else []), "-o", str(out_file), "-"]
+        proc = subprocess.run(cmd, input=full_prompt, capture_output=True, text=True, timeout=timeout or _timeout())
         if proc.returncode != 0:
             raise RuntimeError(f"codex CLI exited {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:800]}")
         text = out_file.read_text(encoding="utf-8", errors="replace") if out_file.exists() else proc.stdout
@@ -186,12 +201,12 @@ def _http_post_json(
     url: str,
     headers: Dict[str, str],
     payload: Dict[str, Any],
-    timeout: int = 180,
+    timeout: Optional[int] = None,
 ) -> Dict[str, Any]:
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout or _timeout()) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:
@@ -221,7 +236,7 @@ def _call_gemini(
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY is not set. Set it (or add to .env) or run with --mode offline / --mode handoff."
+            "GEMINI_API_KEY is not set. Set it (or add to .env) or run with --mode handoff."
         )
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -259,7 +274,7 @@ def _call_openai(
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key and not base_url:
         raise RuntimeError(
-            "OPENAI_API_KEY is not set. Set it (or add to .env) or run with --mode offline / --mode handoff."
+            "OPENAI_API_KEY is not set. Set it (or add to .env) or run with --mode handoff."
         )
     url = (base_url or "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
     messages: List[Dict[str, Any]] = []
@@ -294,7 +309,7 @@ def _call_anthropic(
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
-            "ANTHROPIC_API_KEY is not set. Set it (or add to .env) or run with --mode offline / --mode handoff."
+            "ANTHROPIC_API_KEY is not set. Set it (or add to .env) or run with --mode handoff."
         )
     url = "https://api.anthropic.com/v1/messages"
     content: List[Dict[str, Any]] = [{"type": "text", "text": prompt}]
@@ -338,7 +353,7 @@ def _sleep_seconds(attempt: int, exc: Exception) -> float:
 
 def call_llm(
     prompt: str,
-    model_name: str = "gemini-2.5-pro",
+    model_name: Optional[str] = None,
     system_instruction: Optional[str] = None,
     temperature: float = 0.2,
     provider: Optional[str] = None,
@@ -349,7 +364,15 @@ def call_llm(
 ) -> Dict[str, Any]:
     """Call configured LLM provider with backoff, Retry-After, multimodal & JSON parsing."""
     load_dotenv_file()
-    resolved = _detect_provider(model_name, provider)
+    model_name = model_name or os.environ.get("PO_MODEL") or None
+    resolved = detect_provider(model_name, provider)
+    if resolved is None:
+        raise RuntimeError(
+            "No LLM available: install and sign in to `claude`, `codex` or `grok`, or set an API key "
+            "(see .env.example). Or run with --mode handoff inside your agent."
+        )
+    if not model_name and resolved not in CLI_EXES:
+        raise RuntimeError(f"Provider '{resolved}' needs a model: pass --model or set PO_MODEL.")
     encoded_images = _encode_image_paths(image_paths)
     last_err: Optional[Exception] = None
     for attempt in range(max_retries):

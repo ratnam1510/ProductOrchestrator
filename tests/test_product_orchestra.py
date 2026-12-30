@@ -52,7 +52,7 @@ from schemas.contracts import (
 )
 from utils.common_utils import load_json_file, write_text_file
 from utils.json_utils import parse_json_from_response, parse_worklog_and_payload
-from utils.llm_backend_utils import call_llm, load_dotenv_file
+from utils.llm_backend_utils import call_llm, detect_provider, load_dotenv_file
 
 SAMPLE_PULSEBOARD = REPO_ROOT / "examples" / "pulseboard_v1"
 SAMPLE_LEDGER = REPO_ROOT / "examples" / "ledgerapi_v2"
@@ -63,9 +63,78 @@ TINY_PNG = base64.b64decode(
 )
 
 
+def fake_persona_response(prompt: str) -> dict:
+    """A persona answer: deliberately partial findings + a fake standard ref; user covers all 5 archetypes."""
+    import re as _re
+    m = _re.search(r"ASSIGNED PERSPECTIVE: `([a-z_]+)`", prompt)
+    pov = m.group(1) if m else "engineer"
+    if pov == "user":
+        findings = [{"id": f"USR-{i}", "severity": "P2", "title": f"{a} journey friction", "user_archetype": a, "standard_refs": ["NNH-01"]}
+                    for i, a in enumerate(USER_ARCHETYPES, 1)]
+    else:
+        findings = [{"id": f"{pov[:2].upper()}-1", "severity": "P0" if pov == "security_privacy" else "P2", "title": f"{pov} issue", "standard_refs": ["OWASP-A01", "BOGUS-1"]}]
+    return {"perspective": pov, "readiness_score": 6, "findings": findings}
+
+
+def fake_call_llm(prompt, model_name=None, system_instruction="", **kwargs):
+    si = (system_instruction or "").lower()
+    if "ASSIGNED PERSPECTIVE: `" in prompt:
+        return {"raw_response": "{}", "parsed_response": fake_persona_response(prompt)}
+    if "test plan" in si:
+        return {"raw_response": "{}", "parsed_response": {
+            "product_name": "MockApp", "release_stage": "ga_launch", "summary": "s",
+            "requirements": [{"id": "REQ-01", "title": "Core", "priority": "P0", "source_ref": "product_brief.md"}],
+            "journeys": [{"id": "FLOW-01", "name": "Signup", "actors": ["u"], "risk_level": "high", "source_ref": "spec_and_flows.md"}],
+            "visual_plan": [], "standards_plan": {"priority_standard_ids": ["OWASP-A01"]},
+            "perspective_plans": {},
+        }}
+    if "standards & compliance" in si:
+        return {"raw_response": "{}", "parsed_response": {"selected_standard_ids": ["OWASP-A01", "FAKE-999"], "rationale": {}}}
+    if "visual quality critic" in si:
+        return {"raw_response": "{}", "parsed_response": {"status": "PASS", "issues": []}}
+    if "documentation qa auditor" in si:
+        return {"raw_response": "{}", "parsed_response": {"checks_passed": True, "issues": [], "auto_fixed": []}}
+    if "adversarial skeptic" in si or "defect refuter" in si:
+        return {"raw_response": "{}", "parsed_response": {"finding_id": "SE-1", "verdict": "KEEP", "new_severity": "P0", "reason": "Verified against mock evidence.", "evidence_cited": []}}
+    if "calibration architect" in si:
+        return {"raw_response": '```json\n{"actions_taken":["refined"]}\n```\n```json\n{}\n```', "parsed_response": {}}
+    if "board of" in si or "skeptic" in si or "vp of product" in si or "staff engineering" in si:
+        return {"raw_response": "{}", "parsed_response": {
+            "Summary": "ok", "Strengths": ["s"], "Weaknesses": ["w"], "Questions": [],
+            "Coverage": 4, "Evidence_Grounding": 4, "Actionability": 4, "Severity_Calibration": 4,
+            "Reproducibility": 4, "Persona_Fidelity": 4, "Risk_Blindspots": 4,
+            "Overall": 9, "Confidence": 4, "Decision": "SHIP",
+        }}
+    return {"raw_response": "{}", "parsed_response": fake_persona_response(prompt)}
+
+
+
+LLM_SITES = (
+    "methods.agents.test_plan_agent.call_llm",
+    "methods.agents.standards_agent.call_llm",
+    "methods.agents.visual_evidence_agent.call_llm",
+    "methods.agents.perspective_runner.call_llm",
+    "methods.agents.refinement_agent.call_llm",
+    "autoraters.release_board_review.call_llm",
+)
+
+
+class mock_llm:
+    """Patch every call_llm site with fake_call_llm so tests never hit a real model."""
+    def __enter__(self):
+        self._patches = [mock.patch(site, side_effect=fake_call_llm) for site in LLM_SITES]
+        for pt in self._patches:
+            pt.start()
+        return self
+
+    def __exit__(self, *exc):
+        for pt in self._patches:
+            pt.stop()
+
+
 class TestTypingAndUtils(unittest.TestCase):
     def test_refinement_agent_type_hints_resolve(self) -> None:
-        hints = typing.get_type_hints(ref_mod._enrich_report_offline)
+        hints = typing.get_type_hints(ref_mod.run_adversarial_refuter_pass)
         self.assertIn("return", hints)
 
     def test_parse_fenced_and_trailing_comma(self) -> None:
@@ -190,6 +259,23 @@ class TestDedupAndGates(unittest.TestCase):
 
 
 class TestMockedLlmBackendAndApiMode(unittest.TestCase):
+    def test_detect_provider_no_hardcoded_default(self) -> None:
+        keys = ("PO_PROVIDER", "PO_MODEL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENAI_BASE_URL")
+        clean = {k: v for k, v in os.environ.items() if k not in keys}
+        only = lambda *exes: (lambda name: f"/bin/{name}" if name in exes else None)
+        with mock.patch.dict(os.environ, clean, clear=True):
+            with mock.patch("shutil.which", side_effect=only()):
+                self.assertIsNone(detect_provider())
+            with mock.patch("shutil.which", side_effect=only("codex", "grok")):
+                self.assertEqual(detect_provider(), "codex_cli")
+                self.assertEqual(detect_provider("grok-4.7"), "grok_cli")
+                with mock.patch.dict(os.environ, {"PO_PROVIDER": "grok_cli"}):
+                    self.assertEqual(detect_provider(), "grok_cli")
+                with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "k"}):
+                    self.assertEqual(detect_provider("gpt-4o"), "openai")
+            with self.assertRaises(ValueError):
+                detect_provider(explicit_provider="nope")
+
     def test_gemini_json_mode_and_multimodal_attachment(self) -> None:
         captured: dict = {}
 
@@ -257,52 +343,9 @@ class TestMockedLlmBackendAndApiMode(unittest.TestCase):
         self.assertIn("invalid_model_xyz", str(ctx.exception))
 
     def test_full_pipeline_api_mode_mocked(self) -> None:
-        def fake_call_llm(prompt, model_name="gemini-2.5-pro", system_instruction="", **kwargs):
-            si = (system_instruction or "").lower()
-            if "test plan" in si:
-                return {"raw_response": "{}", "parsed_response": {
-                    "product_name": "MockApp", "release_stage": "ga_launch", "summary": "s",
-                    "requirements": [{"id": "REQ-01", "title": "Core", "priority": "P0", "source_ref": "product_brief.md"}],
-                    "journeys": [{"id": "FLOW-01", "name": "Signup", "actors": ["u"], "risk_level": "high", "source_ref": "spec_and_flows.md"}],
-                    "visual_plan": [], "standards_plan": {"priority_standard_ids": ["OWASP-A01"]},
-                    "perspective_plans": {},
-                }}
-            if "standards & compliance" in si:
-                return {"raw_response": "{}", "parsed_response": {"selected_standard_ids": ["OWASP-A01", "FAKE-999"], "rationale": {}}}
-            if "visual quality critic" in si:
-                return {"raw_response": "{}", "parsed_response": {"status": "PASS", "issues": []}}
-            if "documentation qa auditor" in si:
-                return {"raw_response": "{}", "parsed_response": {"checks_passed": True, "issues": [], "auto_fixed": []}}
-            if "adversarial skeptic" in si or "defect refuter" in si:
-                return {"raw_response": "{}", "parsed_response": {"finding_id": "SE-1", "verdict": "KEEP", "new_severity": "P0", "reason": "Verified against mock evidence.", "evidence_cited": []}}
-            if "calibration architect" in si:
-                return {"raw_response": '```json\n{"actions_taken":["refined"]}\n```\n```json\n{}\n```', "parsed_response": {}}
-            if "board of" in si or "skeptic" in si or "vp of product" in si or "staff engineering" in si:
-                return {"raw_response": "{}", "parsed_response": {
-                    "Summary": "ok", "Strengths": ["s"], "Weaknesses": ["w"], "Questions": [],
-                    "Coverage": 4, "Evidence_Grounding": 4, "Actionability": 4, "Severity_Calibration": 4,
-                    "Reproducibility": 4, "Persona_Fidelity": 4, "Risk_Blindspots": 4,
-                    "Overall": 9, "Confidence": 4, "Decision": "SHIP",
-                }}
-            # Perspective agent response (deliberately includes a partial finding + fake std ref!)
-            pov = "engineer"
-            for p in ALL_PERSPECTIVES:
-                if f"`{p}`" in prompt:
-                    pov = p
-                    break
-            return {"raw_response": "{}", "parsed_response": {
-                "perspective": pov,
-                "findings": [{"id": f"{pov[:2].upper()}-1", "severity": "P0" if pov == "security_privacy" else "P2", "title": f"{pov} issue", "standard_refs": ["OWASP-A01", "BOGUS-1"]}],
-            }}
-
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "api_out"
-            with mock.patch("methods.agents.test_plan_agent.call_llm", side_effect=fake_call_llm), \
-                 mock.patch("methods.agents.standards_agent.call_llm", side_effect=fake_call_llm), \
-                 mock.patch("methods.agents.visual_evidence_agent.call_llm", side_effect=fake_call_llm), \
-                 mock.patch("methods.agents.perspective_runner.call_llm", side_effect=fake_call_llm), \
-                 mock.patch("methods.agents.refinement_agent.call_llm", side_effect=fake_call_llm), \
-                 mock.patch("autoraters.release_board_review.call_llm", side_effect=fake_call_llm):
+            with mock_llm():
                 res = run_product_evaluation(
                     SAMPLE_LEDGER, template="api_platform", output_dir=out, mode="api", max_reflections=1,
                 )
@@ -419,29 +462,17 @@ class TestLiveEvidenceCollectors(unittest.TestCase):
 
 
 class TestEndToEndPipeline(unittest.TestCase):
-    def test_sparse_non_software_dossier_never_ships_and_no_webhook_fp(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp) / "coffee"
-            d.mkdir()
-            (d / "product_brief.md").write_text("# Cold Brew Subscription\nMonthly coffee delivery for busy commuters. Ship next week.\n")
-            out = Path(tmp) / "coffee_out"
-            rc = run_product_evaluation(d, template="ga_launch", output_dir=out, mode="offline")
-            self.assertEqual(rc["decision"], "BLOCK")
-            self.assertEqual(rc["canonical_findings"], 7)  # All 7 distinct POV fallbacks preserved!
-            rep = load_json_file(out / "findings.json")
-            titles = " ".join(f["title"].lower() for f in rep["canonical_findings"])
-            self.assertNotIn("webhook", titles)
-
     def test_full_pulseboard_evaluation_all_artifacts_and_html_sections(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "pulseboard_run"
-            res = run_product_evaluation(
-                dossier_dir=SAMPLE_PULSEBOARD,
-                template="ai_agent_product",
-                output_dir=out_dir,
-                mode="offline",
-                max_reflections=2,
-            )
+            with mock_llm():
+                res = run_product_evaluation(
+                    dossier_dir=SAMPLE_PULSEBOARD,
+                    template="ai_agent_product",
+                    output_dir=out_dir,
+                    mode="api",
+                    max_reflections=2,
+                )
             self.assertEqual(res["decision"], "BLOCK")
             self.assertEqual(res["schema_errors"], [])
 
@@ -490,43 +521,50 @@ class TestEndToEndPipeline(unittest.TestCase):
             depth = evaluate_perspective_depth(report["perspectives"])
             self.assertEqual(depth["perspectives_present"], 7)
 
-    def test_held_out_ledgerapi_v2_evaluation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp) / "ledger_run"
-            res = run_product_evaluation(
-                dossier_dir=SAMPLE_LEDGER,
-                template="api_platform",
-                output_dir=out_dir,
-                mode="offline",
-            )
-            self.assertEqual(res["decision"], "BLOCK")
-            self.assertEqual(res["schema_errors"], [])
-            bm = load_json_file(out_dir / "benchmark_defect_f1.json")
-            self.assertGreaterEqual(bm["recall"], 0.8)
-
-    def test_handoff_mode_emits_all_stage_prompts_and_survives_partial_response(self) -> None:
+    def test_handoff_waits_for_agent_then_compiles(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "handoff_run"
-            run_product_evaluation(SAMPLE_PULSEBOARD, template="ga_launch", output_dir=out_dir, mode="handoff", max_reflections=1)
-            for name in ("test_plan_prompt.md", "standards_prompt.md"):
-                self.assertTrue((out_dir / "handoff_prompts" / name).exists(), f"Missing {name}")
-            self.assertTrue(list((out_dir / "handoff_prompts").glob("refuter_*_prompt.md")), "Missing refuter_*_prompt.md")
-            for pov in ALL_PERSPECTIVES:
-                self.assertTrue((out_dir / "handoff_prompts" / f"{pov}_prompt.md").exists())
+            h = out_dir / "handoff_prompts"
+            run = lambda: run_product_evaluation(SAMPLE_PULSEBOARD, template="ga_launch", output_dir=out_dir, mode="handoff", max_reflections=1)
 
-            # Inject minimal partial perspective JSON missing verification_status/impact/expected/etc.
-            partial = {"findings": [{"id": "PM-99", "severity": "P0", "title": "Partial handoff item", "standard_refs": ["FAKE-001"]}]}
-            (out_dir / "handoff_prompts" / "product_manager_response.json").write_text(json.dumps(partial))
-            res2 = run_product_evaluation(SAMPLE_PULSEBOARD, template="ga_launch", output_dir=out_dir, mode="handoff", max_reflections=1)
-            self.assertEqual(res2["decision"], "BLOCK")
-            rep2 = load_json_file(out_dir / "findings.json")
-            pm99 = next(f for f in rep2["canonical_findings"] if f["id"] == "PM-99")
+            # Step 1: persona prompts only, no report and no fake verdict.
+            r1 = run()
+            self.assertEqual(r1["status"], "awaiting_agent")
+            self.assertEqual(set(r1["pending"]), set(ALL_PERSPECTIVES))
+            self.assertTrue((h / "AGENT_TASKS.md").exists())
+            self.assertFalse((out_dir / "findings.json").exists())
+            for pov in ALL_PERSPECTIVES:
+                prompt = (h / f"{pov}_prompt.md").read_text()
+                (h / f"{pov}_response.json").write_text(json.dumps(fake_persona_response(prompt)))
+            # Partial finding with a fake standard ref must be normalized, not crash.
+            (h / "product_manager_response.json").write_text(json.dumps(
+                {"findings": [{"id": "PM-99", "severity": "P0", "title": "Partial handoff item", "standard_refs": ["FAKE-001"]}]}))
+
+            # Step 2: refuter prompts, one per finding.
+            r2 = run()
+            self.assertEqual(r2["status"], "awaiting_agent")
+            self.assertTrue(all(n.startswith("refuter_") for n in r2["pending"]))
+            victim = next(n for n in r2["pending"] if n != "refuter_PM-99")[len("refuter_"):]
+            for name in r2["pending"]:
+                fid = name[len("refuter_"):]
+                verdict = "KILL" if fid == victim else "KEEP"
+                (h / f"{name}_response.json").write_text(json.dumps({"finding_id": fid, "verdict": verdict, "reason": "checked"}))
+
+            # Step 3: final report; hard P0 gate still blocks.
+            r3 = run()
+            self.assertEqual(r3["status"], "complete")
+            self.assertEqual(r3["decision"], "BLOCK")
+            self.assertFalse((h / "AGENT_TASKS.md").exists())
+            rep = load_json_file(out_dir / "findings.json")
+            pm99 = next(f for f in rep["canonical_findings"] if f["id"] == "PM-99")
             self.assertEqual(pm99["standard_refs"], [])
+            self.assertEqual([k["id"] for k in rep["refuter_kill_list"]], [victim])
 
     def test_batch_and_sxs_compare(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             batch_out = Path(tmp) / "batch_out"
-            res = run_batch_evaluations(REPO_ROOT / "examples", batch_out, template="ga_launch")
+            with mock_llm():
+                res = run_batch_evaluations(REPO_ROOT / "examples", batch_out, template="ga_launch")
             self.assertEqual(res["total"], 2)
             self.assertEqual(res["succeeded"], 2)
             self.assertEqual(res["failed"], 0)
@@ -556,10 +594,12 @@ class TestEndToEndPipeline(unittest.TestCase):
             self.assertTrue((init_dir / "evidence" / "repo_scan_report.md").exists())
 
             r_run = subprocess.run(
-                [sys.executable, str(REPO_ROOT / "product_testing_cli.py"), "run", "--dossier_dir", str(SAMPLE_PULSEBOARD), "--template", "ga_launch", "--output_dir", str(out_dir), "--fail_on_block"],
-                capture_output=True, text=True,
+                [sys.executable, str(REPO_ROOT / "product_testing_cli.py"), "run", "--dossier_dir", str(SAMPLE_PULSEBOARD), "--template", "ga_launch", "--mode", "handoff", "--out", str(out_dir)],
+                capture_output=True, text=True, check=True,
             )
-            self.assertEqual(r_run.returncode, 2)
+            self.assertEqual(json.loads(r_run.stdout)["status"], "awaiting_agent")
+            with mock_llm():
+                run_product_evaluation(SAMPLE_PULSEBOARD, template="ga_launch", output_dir=out_dir, mode="api")
 
             r_val = subprocess.run(
                 [sys.executable, str(REPO_ROOT / "product_testing_cli.py"), "validate", str(out_dir / "findings.json")],
@@ -589,23 +629,23 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             r_repo = subprocess.run(
                 [
                     sys.executable, str(REPO_ROOT / "product_testing_cli.py"),
-                    str(REPO_ROOT), "--output_dir", str(out_repo),
+                    str(REPO_ROOT), "--mode", "handoff", "--out", str(out_repo),
                 ],
                 capture_output=True, text=True, check=True,
             )
-            self.assertIn("ProductOrchestra:", r_repo.stdout)
-            self.assertIn("Target type : local_repo", r_repo.stdout)
-            self.assertTrue((out_repo / "final_release_report.html").exists())
+            self.assertIn("Waiting on your agent", r_repo.stdout)
+            self.assertTrue((out_repo / "handoff_prompts" / "AGENT_TASKS.md").exists())
 
             out_dos = Path(tmp) / "dos_eval"
             r_dos = subprocess.run(
                 [
                     sys.executable, str(REPO_ROOT / "product_testing_cli.py"),
-                    str(SAMPLE_LEDGER), "--output_dir", str(out_dos), "--json",
+                    str(SAMPLE_LEDGER), "--mode", "handoff", "--out", str(out_dos), "--json",
                 ],
                 capture_output=True, text=True, check=True,
             )
             parsed = json.loads(r_dos.stdout)
+            self.assertEqual(parsed["status"], "awaiting_agent")
             self.assertEqual(parsed["target_type"], "dossier")
             self.assertEqual(parsed["template_selected"], "api_platform")
 
@@ -624,7 +664,8 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
         t.start()
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                res = run_target_evaluation(
+                with mock_llm():
+                    res = run_target_evaluation(
                     f"http://127.0.0.1:{port}",
                     output_dir=Path(tmp) / "url_out",
                     samples=2,
@@ -645,7 +686,7 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             return dest
 
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch("methods.auto_runner._clone_git_repo", side_effect=fake_clone):
+            with mock.patch("methods.auto_runner._clone_git_repo", side_effect=fake_clone), mock_llm():
                 res = run_target_evaluation(
                     "https://github.com/acme/demo-api",
                     output_dir=Path(tmp) / "git_out",
@@ -706,33 +747,7 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
         self.assertEqual(canon[0]["id"], "QA-01")
         self.assertEqual(canon[0]["corroborated_by"], ["engineer"])
 
-    def test_offline_engine_new_rules_trigger_on_relevant_signals(self) -> None:
-        from utils.offline_engine import build_offline_perspective_report, build_offline_test_plan
-        from utils.standards_kb import STANDARDS_KB
-        dossier = {
-            "product_name": "TestApp",
-            "docs": {
-                "product_brief": "Landing page value proposition is ambiguous; unresolved TBD scope contradiction.",
-                "spec_and_flows": "Navigation redirect chains and inconsistent microcopy jargon appear on setup.",
-                "engineering_context": "Forward-only schema migration at startup, stale cache invalidation, and staging-vs-prod config drift with flaky E2E checks.",
-            },
-            "doc_paths": {"product_brief": "product_brief.md", "spec_and_flows": "spec_and_flows.md", "engineering_context": "engineering_context.md"},
-            "evidence_texts": {},
-            "extras": {},
-            "evidence_files": [],
-            "all_source_refs": ["product_brief.md", "spec_and_flows.md", "engineering_context.md"],
-        }
-        plan = build_offline_test_plan(dossier, "ga_launch", {})
-        pm_ids = {f["id"] for f in build_offline_perspective_report("product_manager", dossier, plan, STANDARDS_KB)["findings"]}
-        ux_ids = {f["id"] for f in build_offline_perspective_report("ux_design", dossier, plan, STANDARDS_KB)["findings"]}
-        eng_ids = {f["id"] for f in build_offline_perspective_report("engineer", dossier, plan, STANDARDS_KB)["findings"]}
-        qa_ids = {f["id"] for f in build_offline_perspective_report("qa_sre", dossier, plan, STANDARDS_KB)["findings"]}
-        self.assertTrue({"PM-05", "PM-06"}.issubset(pm_ids))
-        self.assertTrue({"UX-04", "UX-05"}.issubset(ux_ids))
-        self.assertTrue({"ENG-05", "ENG-06"}.issubset(eng_ids))
-        self.assertTrue({"QA-04", "QA-05"}.issubset(qa_ids))
-
-    def test_offline_mode_wires_real_scanner_and_avoids_saas_key_fps(self) -> None:
+    def test_real_scanner_hits_always_reach_findings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "tiny_cli_tool"
             repo.mkdir()
@@ -740,7 +755,8 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             fake_key = "AKIA" + "9876543210FEDCBA"
             (repo / "cli.py").write_text(f"TOKEN = '{fake_key}'\ndef run(x): return eval(x)\n")
             out = Path(tmp) / "out"
-            res = run_target_evaluation(str(repo), output_dir=out, mode="offline")
+            with mock_llm():
+                res = run_target_evaluation(str(repo), output_dir=out, mode="api")
             rep = load_json_file(out / "findings.json")
             active = [f for f in rep["canonical_findings"] if not f.get("duplicate_of")]
             titles_low = " | ".join(f["title"].lower() for f in active)
@@ -748,13 +764,9 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             self.assertIn("code/command execution", titles_low)
             self.assertIn("no ci workflow", titles_low)
             self.assertIn("no automated test files", titles_low)
-            self.assertNotIn("pricing overage", titles_low)
-            self.assertNotIn("prompt injection", titles_low)
             self.assertEqual(res["decision"], "BLOCK")
             # Raw secret must NEVER leak into report artifacts
             self.assertNotIn(fake_key, (out / "final_release_report.md").read_text())
-            self.assertIn("Offline Mode Notice", (out / "final_release_report.md").read_text())
-            self.assertIn("offline mode", res["summary_text"].lower())
 
     def test_adversarial_refuter_kills_disproved_and_downgrades_overstated(self) -> None:
         from methods.agents.refinement_agent import run_adversarial_refuter_pass
@@ -774,7 +786,7 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             surviving, kill_list, _, summary = run_adversarial_refuter_pass(
                 candidates, dossier={"root": "."}, mode="api", max_workers=2,
             )
-        self.assertEqual(summary, {"checked": 3, "killed": 1, "downgraded": 1, "kept": 2})
+        self.assertEqual(summary, {"checked": 3, "killed": 1, "downgraded": 1, "kept": 2, "pending": []})
         self.assertEqual([k["id"] for k in kill_list], ["FP-01"])
         by_id = {f["id"]: f for f in surviving}
         self.assertNotIn("FP-01", by_id)

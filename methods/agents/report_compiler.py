@@ -48,14 +48,9 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
     lines: List[str] = [
         f"# {meta.get('product_name', 'Product')} — ProductOrchestra Release Readiness Report",
         "",
-        f"> **Template Gate:** `{meta.get('template_id', 'ga_launch')}` | **Execution Mode:** `{meta.get('mode', 'offline')}` | **Generated:** `{meta.get('generated_at', '')}`",
+        f"> **Template Gate:** `{meta.get('template_id', 'ga_launch')}` | **Execution Mode:** `{meta.get('mode', '')}` | **Generated:** `{meta.get('generated_at', '')}`",
         "",
     ]
-    if meta.get("mode") == "offline":
-        lines.extend([
-            "> **Offline Mode Notice:** Findings combine real static/HTTP/Playwright collector evidence (when available) with deterministic checks. For deep PM, UX, user-archetype, and adversarial code review, run with `--mode handoff` (inside your AI agent) or `--mode api`.",
-            "",
-        ])
     lines.extend([
         "## 1. Executive Verdict",
         "",
@@ -378,7 +373,7 @@ def compile_html_report(
             f'<div class="kpi"><div class="lbl">F1 Score</div><div class="val">{bm.get("f1", 0):.3f}</div></div>'
             f'<div class="kpi"><div class="lbl">Matched / Total</div><div class="val">{bm.get("matched_count", 0)} / {bm.get("ground_truth_total", 0)}</div></div>'
             '</div>'
-            '<p class="muted">Note: treat offline rule-based recall cautiously — validate generalization on unseen dossiers and live `--mode api` runs.</p></section>'
+            '<p class="muted">Scored against the dossier ground_truth_defects.json.</p></section>'
         )
 
     finding_cards = []
@@ -445,14 +440,6 @@ def compile_html_report(
             f'<details {"open" if k_list else ""}><summary style="cursor:pointer;font-weight:600;color:#2563eb;margin-bottom:.5rem">Show / hide disproved findings</summary>'
             f'<ul>{k_rows or "<li class=muted>No findings disproved/killed in this pass.</li>"}</ul></details></section>'
         )
-
-    offline_banner_html = (
-        '<div class="callout callout-amber" style="margin-top:1rem"><b>Offline Mode:</b> '
-        'Findings combine real static/HTTP/Playwright collector hits with deterministic checks. '
-        'Run with <code>--mode handoff</code> (your AI agent) or <code>--mode api</code> for deep PM, UX, user-archetype, and adversarial code review.</div>'
-        if meta.get("mode") == "offline"
-        else ""
-    )
 
     trace_rows = "".join(
         f'<tr><td><code>{_esc(r.get("requirement_id"))}</code></td><td>{_esc(r.get("priority"))}</td>'
@@ -582,7 +569,7 @@ def compile_html_report(
 <body>
 <div class="hero"><div class="hero-inner">
   <h1>{_esc(meta.get('product_name', 'Product'))} — Release Readiness Report</h1>
-  <p>ProductOrchestra Multi-Agent Evaluation · Gate: <b>{_esc(meta.get('template_id', 'ga_launch'))}</b> · Mode: <b>{_esc(meta.get('mode', 'offline'))}</b> · {_esc(meta.get('generated_at', ''))}</p>
+  <p>ProductOrchestra Multi-Agent Evaluation · Gate: <b>{_esc(meta.get('template_id', 'ga_launch'))}</b> · Mode: <b>{_esc(meta.get('mode', ''))}</b> · {_esc(meta.get('generated_at', ''))}</p>
   <span class="badge {dec_class}">{_esc(dec)}</span>
 </div></div>
 <main>
@@ -595,7 +582,6 @@ def compile_html_report(
     <div class="kpi"><div class="lbl">Tensions Found</div><div class="val">{len(report.get('tensions', []))}</div></div>
   </div>
   <p class="muted">{_esc(verdict.get('rationale', ''))}</p>
-  {offline_banner_html}
 
   <section><h2>Perspective Scorecards (0–10)</h2>
     <div class="pov-grid">{pov_grid_html}</div>

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,7 @@ from methods.product_tester import (
 )
 from schemas.contracts import ALL_PERSPECTIVES, validate_release_report
 from utils.common_utils import load_json_file, write_text_file
-from utils.llm_backend_utils import load_dotenv_file
+from utils.llm_backend_utils import PROVIDERS, detect_provider, load_dotenv_file
 
 STARTER_FILES = {
     "product_brief.md": """# Product Brief: My Product
@@ -117,7 +118,7 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(json.dumps(out_obj, indent=2))
     else:
         print(res["summary_text"])
-    if args.fail_on_block and res["decision"] == "BLOCK":
+    if args.fail_on_block and res.get("decision") == "BLOCK":
         return 2
     return 0
 
@@ -165,7 +166,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         perspectives=perspectives,
     )
     print(json.dumps(res, indent=2))
-    if args.fail_on_block and res["decision"] == "BLOCK":
+    if args.fail_on_block and res.get("decision") == "BLOCK":
         return 2
     return 0
 
@@ -233,28 +234,39 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_llm_args(p: argparse.ArgumentParser, modes=("auto", "handoff")) -> None:
+    p.add_argument("--mode", choices=[*modes, "llm", "api"], default="auto",
+                   help="auto (default): run the personas through your signed-in claude/codex/grok CLI or an API key; "
+                        "if none is found, fall back to handoff. handoff: write persona prompts for your own agent's subagents.")
+    p.add_argument("--model", "--model_name", dest="model_name", default=None,
+                   help="Model name (default: PO_MODEL, else the CLI's own configured default)")
+    p.add_argument("--provider", default=None, choices=PROVIDERS, help="Force a backend (default: PO_PROVIDER, else auto-detect)")
+    p.add_argument("--max_reflections", type=int, default=2, help="Refuter rounds (0 skips the refuter)")
+    p.add_argument("--max_workers", type=int, default=4, help="Parallel perspective workers")
+
+
+def _add_eval_args(p: argparse.ArgumentParser) -> None:
+    _add_llm_args(p)
+    p.add_argument("--out", "--output_dir", dest="output_dir", default=None, help="Output bundle directory")
+    p.add_argument("--reflection_model_name", default=None, help="Optional separate model for the refuter/board review")
+    p.add_argument("--perspectives", default=None, help="Comma-separated subset of perspectives")
+    p.add_argument("--fail_on_block", action="store_true", help="Exit with code 2 if decision is BLOCK")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="product-orchestra",
-        description="Multi-agent product testing framework inspired by PaperOrchestra.",
+        description="Multi-agent product testing. Usage: product-orchestra <url | git repo | local dir | dossier>",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_test = sub.add_parser("test", help="Zero-config: test ANY URL, Git repo link, local repo, or dossier")
-    p_test.add_argument("target", help="URL (https://...), Git repo link (https://github.com/org/repo), local repo, or dossier dir")
+    p_test = sub.add_parser("test", help="Test ANY URL, Git repo link, local repo, or dossier (default command)")
+    p_test.add_argument("target", help="URL, Git repo link, local repo, or dossier dir")
     p_test.add_argument("--template", default="auto", help="Release template or 'auto' (default)")
-    p_test.add_argument("--output_dir", default=None, help="Output bundle directory")
-    p_test.add_argument("--mode", choices=["offline", "api", "handoff"], default="offline", help="Execution mode")
-    p_test.add_argument("--model_name", default="gemini-2.5-pro", help="LLM model name for --mode api")
-    p_test.add_argument("--reflection_model_name", default=None, help="Optional separate model for ReleaseBoardReview")
-    p_test.add_argument("--provider", default=None, choices=["gemini", "openai", "anthropic", "openai_compat", "grok_cli", "claude_cli", "codex_cli"])
-    p_test.add_argument("--max_reflections", type=int, default=2)
-    p_test.add_argument("--max_workers", type=int, default=4)
-    p_test.add_argument("--perspectives", default=None, help="Comma-separated subset of perspectives")
+    _add_eval_args(p_test)
     p_test.add_argument("--samples", type=int, default=5, help="HTTP latency probe sample count for URLs")
     p_test.add_argument("--no_browser", action="store_true", help="Skip optional Playwright check for URLs")
     p_test.add_argument("--json", action="store_true", help="Print JSON instead of terminal summary")
-    p_test.add_argument("--fail_on_block", action="store_true", help="Exit with code 2 if decision is BLOCK")
     p_test.set_defaults(func=cmd_test)
 
     p_init = sub.add_parser("init", help="Create a starter product dossier folder")
@@ -265,29 +277,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_tpl = sub.add_parser("templates", help="List built-in release gate templates")
     p_tpl.set_defaults(func=cmd_templates)
 
-    p_run = sub.add_parser("run", help="Run full multi-perspective product test pipeline")
+    p_run = sub.add_parser("run", help="Run full multi-perspective product test pipeline on a dossier")
     p_run.add_argument("--dossier_dir", required=True, help="Path to raw product dossier directory")
     p_run.add_argument("--template", default="ga_launch", help="Release template name or directory path")
-    p_run.add_argument("--output_dir", default=None, help="Output bundle directory")
-    p_run.add_argument("--mode", choices=["offline", "api", "handoff"], default="offline", help="Execution mode")
-    p_run.add_argument("--model_name", default="gemini-2.5-pro", help="LLM model name for --mode api")
-    p_run.add_argument("--reflection_model_name", default=None, help="Optional separate model for ReleaseBoardReview")
-    p_run.add_argument("--provider", default=None, choices=["gemini", "openai", "anthropic", "openai_compat", "grok_cli", "claude_cli", "codex_cli"], help="Override provider detection")
-    p_run.add_argument("--max_reflections", type=int, default=2, help="Max iterative refinement rounds")
-    p_run.add_argument("--max_workers", type=int, default=4, help="Parallel perspective workers")
-    p_run.add_argument("--perspectives", default=None, help="Comma-separated subset of perspectives")
-    p_run.add_argument("--fail_on_block", action="store_true", help="Exit with code 2 if decision is BLOCK")
+    _add_eval_args(p_run)
     p_run.set_defaults(func=cmd_run)
 
     p_batch = sub.add_parser("batch", help="Batch-evaluate multiple product dossiers")
     p_batch.add_argument("--root_dir", required=True, help="Folder containing product dossier subdirectories")
-    p_batch.add_argument("--output_dir", required=True, help="Output folder for batch reports & resume log")
+    p_batch.add_argument("--out", "--output_dir", dest="output_dir", required=True, help="Output folder for batch reports & resume log")
     p_batch.add_argument("--template", default="ga_launch")
-    p_batch.add_argument("--mode", choices=["offline", "api", "handoff"], default="offline")
-    p_batch.add_argument("--model_name", default="gemini-2.5-pro")
-    p_batch.add_argument("--provider", default=None)
-    p_batch.add_argument("--max_reflections", type=int, default=2)
-    p_batch.add_argument("--max_workers", type=int, default=2)
+    _add_llm_args(p_batch)
     p_batch.set_defaults(func=cmd_batch)
 
     p_val = sub.add_parser("validate", help="Validate a generated findings.json report")
@@ -297,9 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp = sub.add_parser("compare", help="Side-by-side comparison of two findings.json reports")
     p_cmp.add_argument("report_a", help="Baseline findings.json")
     p_cmp.add_argument("report_b", help="Candidate findings.json")
-    p_cmp.add_argument("--mode", choices=["offline", "api"], default="offline")
-    p_cmp.add_argument("--model_name", default="gemini-2.5-pro")
-    p_cmp.add_argument("--provider", default=None)
+    _add_llm_args(p_cmp, modes=("auto",))
     p_cmp.set_defaults(func=cmd_compare)
 
     p_col = sub.add_parser("collect", help="Collect live evidence from a codebase repo and/or live HTTP/browser URL")
@@ -313,6 +311,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_mode(args: argparse.Namespace) -> None:
+    """Map auto/llm onto the internal modes and say which backend runs, so nothing is silent."""
+    mode = getattr(args, "mode", None)
+    if mode is None or mode == "handoff":
+        return
+    try:
+        provider = detect_provider(args.model_name, args.provider)
+    except ValueError as exc:
+        raise SystemExit(f"Error: {exc}")
+    if provider is None:
+        if mode in ("llm", "api"):
+            raise SystemExit("Error: no LLM found. Sign in to `claude`, `codex` or `grok`, or set an API key (see .env.example).")
+        if args.command == "compare":
+            args.mode = "heuristic"  # plain-code side-by-side scoring
+            return
+        print("No claude/codex/grok CLI or API key found -> handoff mode: writing persona prompts for your agent.\n", file=sys.stderr)
+        args.mode = "handoff"
+        return
+    args.mode, args.provider = "api", provider
+    print(f"Using {provider} ({args.model_name or os.environ.get('PO_MODEL') or 'its default model'}). "
+          f"Inside an agent, pass --mode handoff to use its own subagents instead.\n", file=sys.stderr)
+
+
 _KNOWN_COMMANDS = {"test", "run", "collect", "batch", "init", "validate", "compare", "templates", "-h", "--help"}
 
 
@@ -324,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         raw_argv = ["test", *raw_argv]
     parser = build_parser()
     args = parser.parse_args(raw_argv)
+    _resolve_mode(args)
     return args.func(args)
 
 

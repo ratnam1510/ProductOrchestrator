@@ -32,8 +32,8 @@ from utils.svg_charts import (
 def _audit_svg(
     svg_text: str,
     name: str,
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "heuristic",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
     metrics_summary: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -85,8 +85,8 @@ class VisualEvidenceAgent:
     def __init__(
         self,
         output_dir: str | Path,
-        mode: str = "offline",
-        model_name: str = "gemini-2.5-pro",
+        mode: str = "api",
+        model_name: Optional[str] = None,
         provider: Optional[str] = None,
     ):
         self.output_dir = Path(output_dir)
@@ -103,7 +103,7 @@ class VisualEvidenceAgent:
             "dossier_visual_evidence": [
                 e["path"] for e in dossier.get("evidence_files", []) if e["kind"] == "image"
             ],
-            "critic_log": [_audit_svg(pipeline_svg, "fig_pipeline_overview.svg")],
+            "critic_log": [_audit_svg(pipeline_svg, "fig_pipeline_overview.svg", mode=self.mode, model_name=self.model_name, provider=self.provider)],
         }
         write_json_file(self.output_dir / "visual_manifest_plan.json", manifest)
         return manifest

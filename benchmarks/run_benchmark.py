@@ -16,7 +16,7 @@ insufficient-evidence BLOCK), comparing against single-POV baselines and ablatio
   - Full      : `product_orchestra` (7 POVs + 5 user archetypes + refinement gate)
 
 Explicitly separates IN-SAMPLE (`pulseboard_v1`) from HELD-OUT products so results
-are scientifically honest. Supports both `--mode offline` and `--mode api`.
+are scientifically honest. Runs the live LLM pipeline (`--mode api`).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -510,7 +510,7 @@ def _bar_chart_svg(title: str, rows: List[tuple[str, float, str]], max_val: floa
     return "".join(parts)
 
 
-def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", output_dir: str | Path = "benchmarks/results") -> Dict[str, Any]:
+def run_benchmark(mode: str = "api", model_name: Optional[str] = None, provider: Optional[str] = None, output_dir: str | Path = "benchmarks/results") -> Dict[str, Any]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -541,7 +541,7 @@ def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", out
 
             t0 = time.perf_counter()
             po_run = run_product_evaluation(
-                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_po", mode=mode, model_name=model_name, max_reflections=2,
+                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_po", mode=mode, model_name=model_name, provider=provider, max_reflections=2,
             )
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             stage_timings_ms.append(elapsed_ms)
@@ -550,17 +550,17 @@ def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", out
             valid_refs = set(reports["product_orchestra"]["metadata"]["source_files"])
 
             nr_run = run_product_evaluation(
-                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_nr", mode=mode, model_name=model_name, max_reflections=0,
+                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_nr", mode=mode, model_name=model_name, provider=provider, max_reflections=0,
             )
             reports["no_refinement"] = load_json_file(nr_run["output_paths"]["findings_json"])
 
             pm_run = run_product_evaluation(
-                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_pm", mode=mode, model_name=model_name, perspectives=["product_manager"], max_reflections=0,
+                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_pm", mode=mode, model_name=model_name, provider=provider, perspectives=["product_manager"], max_reflections=0,
             )
             reports["pm_only"] = load_json_file(pm_run["output_paths"]["findings_json"])
 
             eng_run = run_product_evaluation(
-                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_eng", mode=mode, model_name=model_name, perspectives=["engineer"], max_reflections=0,
+                case_dir, template=case["template"], output_dir=tmp_path / f"{case['id']}_eng", mode=mode, model_name=model_name, provider=provider, perspectives=["engineer"], max_reflections=0,
             )
             reports["eng_only"] = load_json_file(eng_run["output_paths"]["findings_json"])
 
@@ -573,7 +573,7 @@ def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", out
                 case_res["systems"][sys_name] = m
 
             for base in sxs_wins:
-                sxs = compare_reports_sxs(reports["product_orchestra"], reports[base], mode="offline")
+                sxs = compare_reports_sxs(reports["product_orchestra"], reports[base], mode="heuristic")
                 if sxs["winner"] == "A":
                     sxs_wins[base]["win"] += 1
                 elif sxs["winner"] == "B":
@@ -617,7 +617,7 @@ def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", out
     results = {
         "benchmark": "ProductTestingBench-v1 (12 cases: 1 in-sample, 9 held-out across 5 gate templates, 2 controls)",
         "mode": mode,
-        "model_name": model_name if mode == "api" else "deterministic-local-engine",
+        "model_name": model_name or provider or "auto-detected default",
         "avg_latency_ms": round(sum(stage_timings_ms) / max(1, len(stage_timings_ms)), 1),
         "summary_held_out": summary_held_out,
         "summary_all": summary_all,
@@ -659,8 +659,6 @@ def run_benchmark(mode: str = "offline", model_name: str = "gemini-2.5-pro", out
         "# ProductTestingBench v1 — Benchmark Report",
         "",
         f"> **Mode:** `{mode}` (`{results['model_name']}`) | **Cases:** 12 (1 in-sample, 9 held-out across 5 release gates, 2 calibration controls) | **Avg latency/product:** `{results['avg_latency_ms']} ms`",
-        "",
-        "> **Honesty Note:** These offline numbers benchmark the **deterministic local engine** (rule-based analysis + autoraters) against single-POV baselines and ablations—not LLM reasoning quality. Run `python3 benchmarks/run_benchmark.py --mode api` with a live key to benchmark LLM mode on the exact same suite.",
         "",
         "## 1. Held-Out Split (9 Unseen Products — Primary Benchmark)",
         "",
@@ -726,11 +724,11 @@ th,td{{padding:.55rem .7rem;border-bottom:1px solid #e2e8f0;text-align:left}}th{
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run ProductTestingBench v1")
-    ap.add_argument("--mode", choices=["offline", "api"], default="offline")
-    ap.add_argument("--model_name", default="gemini-2.5-pro")
+    ap.add_argument("--provider", default=None, help="Backend (default: auto-detect)")
+    ap.add_argument("--model_name", default=None)
     ap.add_argument("--output_dir", default="benchmarks/results")
     args = ap.parse_args()
-    res = run_benchmark(mode=args.mode, model_name=args.model_name, output_dir=args.output_dir)
+    res = run_benchmark(model_name=args.model_name, provider=args.provider, output_dir=args.output_dir)
     print(Path(args.output_dir, "benchmark_report.md").read_text(encoding="utf-8"))
     return 0
 

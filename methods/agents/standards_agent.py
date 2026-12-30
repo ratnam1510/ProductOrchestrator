@@ -19,7 +19,6 @@ from typing import Any, Dict, Optional
 from methods.prompts.standards_agent import STANDARDS_AGENT_PROMPT
 from utils.common_utils import (
     combined_dossier_text,
-    load_json_file,
     write_json_file,
     write_text_file,
 )
@@ -30,8 +29,8 @@ from utils.standards_kb import STANDARDS_KB, select_standards_for_dossier
 class BenchmarkStandardsAgent:
     def __init__(
         self,
-        mode: str = "offline",
-        model_name: str = "gemini-2.5-pro",
+        mode: str = "api",
+        model_name: Optional[str] = None,
         provider: Optional[str] = None,
     ):
         self.mode = mode
@@ -70,27 +69,7 @@ class BenchmarkStandardsAgent:
             f"DOSSIER EXCERPT:\n{full_text[:18000]}"
         )
 
-        if self.mode == "handoff" and handoff_dir is not None:
-            h_dir = Path(handoff_dir)
-            h_dir.mkdir(parents=True, exist_ok=True)
-            write_text_file(
-                h_dir / "standards_prompt.md",
-                f"# SYSTEM\n\n{STANDARDS_AGENT_PROMPT}\n\n# USER\n\n{prompt}\n",
-            )
-            resp_path = h_dir / "standards_response.json"
-            if resp_path.exists():
-                h_pick = load_json_file(resp_path, default={})
-                if isinstance(h_pick, dict):
-                    rationale_map = h_pick.get("rationale", {})
-                    for sid in h_pick.get("selected_standard_ids", []):
-                        if sid in STANDARDS_KB:
-                            entry = dict(STANDARDS_KB[sid])
-                            entry["verified"] = True
-                            entry["rationale"] = rationale_map.get(sid, "")
-                            entry.setdefault("matched_keywords", ["handoff_verified"])
-                            entry["relevance_score"] = max(selected.get(sid, {}).get("relevance_score", 0.0), 0.85)
-                            selected[sid] = entry
-        elif self.mode == "api":
+        if self.mode == "api":
             try:
                 res = call_llm(
                     prompt=prompt,

@@ -8,9 +8,6 @@
 Replaces the old zero-lift self-refinement loop with a fresh adversarial refuter
 per canonical finding whose sole job is to try to DISPROVE the finding against
 real code/evidence and emit a transparent kill list (`KILL` / `DOWNGRADE` / `KEEP`).
-
-Legacy helpers `_enrich_report_offline` and `_compare_scores` are retained for
-backward compatibility with existing tests/imports.
 """
 
 from __future__ import annotations
@@ -147,71 +144,6 @@ def build_executive_verdict(
     }
 
 
-def _enrich_report_offline(
-    report: Dict[str, Any],
-    test_plan: Dict[str, Any],
-    standards_map: Dict[str, Any],
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Deterministic calibration pass improving repro/automation/traceability hygiene."""
-    candidate = copy.deepcopy(report)
-    actions: List[str] = []
-    calibrated: List[str] = []
-    added_auto: List[str] = []
-    flows = [j["id"] for j in test_plan.get("journeys", [])]
-    reqs = [r["id"] for r in test_plan.get("requirements", [])]
-
-    for f in candidate["canonical_findings"]:
-        if f.get("duplicate_of"):
-            continue
-        changed = False
-        if len(f.get("repro_steps", [])) < 2:
-            f.setdefault("repro_steps", []).append(
-                f"Capture staging evidence (screenshot, log, or trace) confirming `{f['id']}` behavior."
-            )
-            changed = True
-        if not f.get("automation_hint"):
-            f["automation_hint"] = f"Add automated {f.get('test_type', 'e2e')} regression test covering `{f['id']}`."
-            added_auto.append(f["id"])
-            changed = True
-        if not f.get("flow_ids") and flows:
-            f["flow_ids"] = [flows[0]]
-            changed = True
-        if not f.get("requirement_ids") and reqs:
-            f["requirement_ids"] = [reqs[0]]
-            changed = True
-        if not f.get("owner_role"):
-            f["owner_role"] = "PM" if f["perspective"] == "product_manager" else "Backend"
-            changed = True
-        if not f.get("effort"):
-            f["effort"] = "M"
-            changed = True
-        # Drop any non-verified standard IDs defensively
-        orig_stds = f.get("standard_refs", [])
-        clean_stds = [s for s in orig_stds if s in standards_map]
-        if len(clean_stds) != len(orig_stds):
-            f["standard_refs"] = clean_stds
-            changed = True
-        if changed:
-            calibrated.append(f"{f['id']}: tightened metadata/traceability/repro")
-
-    # Refresh tension detection & traceability
-    new_tensions = detect_inter_perspective_tensions(candidate["canonical_findings"])
-    if len(new_tensions) >= len(candidate.get("tensions", [])):
-        candidate["tensions"] = new_tensions
-        actions.append(f"Verified {len(new_tensions)} inter-perspective tension(s).")
-
-    candidate["traceability_matrix"] = build_traceability_matrix(
-        test_plan, candidate["canonical_findings"]
-    )
-    worklog = {
-        "addressed_weaknesses": ["Tightened finding reproducibility, automation hints, and requirement traceability."],
-        "calibrated_findings": calibrated,
-        "added_automation_hints": added_auto,
-        "actions_taken": actions + [f"Calibrated {len(calibrated)} canonical finding(s)."],
-    }
-    return candidate, worklog
-
-
 def _compare_scores(old_rev: Dict[str, Any], new_rev: Dict[str, Any]) -> Dict[str, Any]:
     old_overall = float(old_rev.get("Overall", 0))
     new_overall = float(new_rev.get("Overall", 0))
@@ -299,8 +231,8 @@ def _format_and_gate_audit(
     valid_source_refs: set[str],
     checklist: Optional[Dict[str, Any]] = None,
     template_md: str = "",
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "heuristic",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Dedicated final structural/format/invariant audit pass (mirrors format loop)."""
@@ -382,13 +314,6 @@ def _format_and_gate_audit(
 
 
 _SEVERITY_RANK: Dict[str, int] = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-_RAW_COLLECTOR_FILES = {
-    "repo_scan_findings.json",
-    "repo_scan_report.md",
-    "http_probe_results.json",
-    "http_probe_report.md",
-    "browser_capture.json",
-}
 
 
 def _collect_evidence_excerpt(
@@ -409,80 +334,6 @@ def _collect_evidence_excerpt(
     if not chunks:
         chunks.append(combined_dossier_text(dossier, max_chars=max_chars))
     return "\n\n".join(chunks)[:max_chars]
-
-
-def _refute_one_offline(
-    finding: Dict[str, Any],
-    dossier: Optional[Dict[str, Any]],
-) -> Dict[str, Any]:
-    """Deterministic falsifiability check: kills metadata FPs & negated claims; downgrades weak P0/P1."""
-    fid = str(finding.get("id", ""))
-    sev = str(finding.get("severity", "P2"))
-    tags = set(finding.get("tags", []))
-    refs = [str(r) for r in finding.get("evidence_refs", [])]
-    title_low = f"{finding.get('title', '')} {finding.get('description', '')}".lower()
-
-    # Never kill explicit coverage-gap fallback markers (protects sparse-dossier BLOCK invariant)
-    if finding.get("is_fallback"):
-        return {"finding_id": fid, "verdict": "KEEP", "new_severity": sev, "reason": "Coverage-gap marker preserved.", "evidence_cited": refs[:2]}
-
-    # 1. Kill canned non-collector findings whose ONLY evidence is raw collector JSON/report metadata
-    is_collector = "source:collector" in tags
-    if not is_collector and refs and all(Path(r).name in _RAW_COLLECTOR_FILES for r in refs):
-        return {
-            "finding_id": fid,
-            "verdict": "KILL",
-            "new_severity": sev,
-            "reason": "Disproved: canned rule cited only raw collector metadata/JSON keys rather than verified product evidence.",
-            "evidence_cited": refs[:2],
-        }
-
-    # 2. Kill JS RegExp.exec() false positives if ever surfaced from stale scan output
-    if "code_execution" in tags and ".exec(" in finding.get("description", "") and "child_process" not in finding.get("description", "") and ".py:" not in finding.get("description", ""):
-        return {
-            "finding_id": fid,
-            "verdict": "KILL",
-            "new_severity": sev,
-            "reason": "Disproved: JS/TS method `.exec()` is typically `RegExp.exec()`, not dynamic code execution.",
-            "evidence_cited": refs[:2],
-        }
-
-    # 3. Kill backend/auth/webhook/LLM claims explicitly contradicted by minimal-surface declarations
-    if dossier and not is_collector:
-        docs_low = " ".join(dossier.get("docs", {}).values()).lower()
-        if any(p in docs_low for p in ("zero backend", "no backend", "static site", "no accounts", "zero accounts")):
-            if any(w in title_low for w in ("cross-tenant", "rbac", "idor", "webhook", "ssrf", "prompt injection", "db migration")):
-                return {
-                    "finding_id": fid,
-                    "verdict": "KILL",
-                    "new_severity": sev,
-                    "reason": "Disproved: dossier declares zero backend/auth surface, making this defect class inapplicable.",
-                    "evidence_cited": ["product_brief.md"],
-                }
-
-    # 4. Downgrade unverified low-confidence P0/P1 claims (keep P2/P3 as-is)
-    if (
-        not is_collector
-        and sev in {"P0", "P1"}
-        and finding.get("verification_status") == "hypothesis_needs_verification"
-        and finding.get("confidence") == "low"
-    ):
-        new_sev = "P2"
-        return {
-            "finding_id": fid,
-            "verdict": "DOWNGRADE",
-            "new_severity": new_sev,
-            "reason": "Overstated: low-confidence hypothesis without verified evidence downgraded from " + sev + " to P2.",
-            "evidence_cited": refs[:2],
-        }
-
-    return {
-        "finding_id": fid,
-        "verdict": "KEEP",
-        "new_severity": sev,
-        "reason": "Survived deterministic falsifiability check.",
-        "evidence_cited": refs[:2],
-    }
 
 
 def _refute_one_llm(
@@ -539,8 +390,8 @@ def _refute_one_llm(
 def run_adversarial_refuter_pass(
     canonical_findings: List[Dict[str, Any]],
     dossier: Optional[Dict[str, Any]] = None,
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "api",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
     max_workers: int = 4,
     handoff_dir: Optional[str | Path] = None,
@@ -551,7 +402,8 @@ def run_adversarial_refuter_pass(
     dupes = [copy.deepcopy(f) for f in canonical_findings if f.get("duplicate_of")]
 
     verdicts: Dict[str, Dict[str, Any]] = {}
-    if mode == "api":
+    pending: List[str] = []
+    if mode != "handoff":
         with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(active) or 1))) as ex:
             futs = {
                 ex.submit(_refute_one_llm, f, dossier, model_name, provider): f["id"]
@@ -560,7 +412,7 @@ def run_adversarial_refuter_pass(
             for fut in as_completed(futs):
                 fid = futs[fut]
                 verdicts[fid] = fut.result()
-    elif mode == "handoff" and handoff_dir is not None:
+    else:
         h_dir = Path(handoff_dir)
         h_dir.mkdir(parents=True, exist_ok=True)
         for idx, f in enumerate(active):
@@ -575,7 +427,10 @@ def run_adversarial_refuter_pass(
                     f"REAL EVIDENCE / CODE EXCERPTS:\n{excerpt}\n"
                 )
                 write_text_file(h_dir / f"refuter_{safe_fid}_prompt.md", prompt_text)
-            if resp_path.exists():
+            if idx >= max_handoff_prompts:
+                verdicts[fid] = {"finding_id": fid, "verdict": "KEEP", "new_severity": f.get("severity", "P2"),
+                                 "reason": f"Not refuted: over the {max_handoff_prompts}-prompt cap.", "evidence_cited": []}
+            elif resp_path.exists():
                 parsed = load_json_file(resp_path, default={})
                 v = str(parsed.get("verdict", "KEEP")).upper()
                 if v not in {"KILL", "DOWNGRADE", "KEEP"}:
@@ -591,10 +446,7 @@ def run_adversarial_refuter_pass(
                     "evidence_cited": parsed.get("evidence_cited", []) if isinstance(parsed.get("evidence_cited"), list) else [],
                 }
             else:
-                verdicts[fid] = _refute_one_offline(f, dossier)
-    else:
-        for f in active:
-            verdicts[f["id"]] = _refute_one_offline(f, dossier)
+                pending.append(fid)
 
     surviving: List[Dict[str, Any]] = []
     kill_list: List[Dict[str, Any]] = []
@@ -635,6 +487,7 @@ def run_adversarial_refuter_pass(
         "killed": len(kill_list),
         "downgraded": downgraded,
         "kept": len(surviving),
+        "pending": pending,
     }
     return surviving + kept_dupes, kill_list, refuter_log, summary
 
@@ -642,8 +495,8 @@ def run_adversarial_refuter_pass(
 class CalibrationRefinementAgent:
     def __init__(
         self,
-        mode: str = "offline",
-        model_name: str = "gemini-2.5-pro",
+        mode: str = "api",
+        model_name: Optional[str] = None,
         provider: Optional[str] = None,
         max_reflections: int = 2,
     ):
@@ -701,7 +554,7 @@ class CalibrationRefinementAgent:
             standards_map,
             rubric=rubric,
             valid_source_refs=valid_source_refs,
-            mode="offline",
+            mode="heuristic",  # plain-code baseline scorecard
             model_name=self.model_name,
             provider=self.provider,
         )

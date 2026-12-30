@@ -7,7 +7,7 @@
 
 Supports:
   1. Multi-persona LLM ensemble + VP Area Chair meta-review (`mode="api"`)
-  2. Deterministic, mathematically verifiable heuristic board (`mode="offline"`)
+  2. Deterministic, mathematically verifiable heuristic board (any mode other than "api")
 Both enforce the strict release gate policy (zero SHIP with open P0 blockers).
 """
 
@@ -242,8 +242,8 @@ def perform_release_board_review(
     standards_map: Dict[str, Any],
     rubric: Optional[Dict[str, Any]] = None,
     valid_source_refs: Optional[set[str]] = None,
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "heuristic",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run 3-persona ReleaseBoardReview ensemble + Area Chair aggregation."""
@@ -341,7 +341,7 @@ def perform_release_board_review(
         meta["ensemble_reviews"] = reviews
         return meta
 
-    # Deterministic offline 3-persona ensemble + meta aggregation
+    # Deterministic 3-persona ensemble + meta aggregation
     biases = [
         {"Evidence_Grounding": -0.25, "Risk_Blindspots": -0.2, "Severity_Calibration": -0.15},
         {"Coverage": 0.1, "Actionability": 0.0},

@@ -29,8 +29,8 @@ def _active_counts(report: Dict[str, Any]) -> Dict[str, int]:
 def compare_reports_sxs(
     report_a: Dict[str, Any],
     report_b: Dict[str, Any],
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "heuristic",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Compare two ProductOrchestra release reports side-by-side."""

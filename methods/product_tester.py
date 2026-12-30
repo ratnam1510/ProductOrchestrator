@@ -29,6 +29,7 @@ from utils.common_utils import (
     load_text_file,
     utc_now_iso,
     write_json_file,
+    write_text_file,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -48,19 +49,46 @@ def resolve_template_dir(template_name_or_path: str | Path) -> Path:
     )
 
 
+def _awaiting_agent(out: Path, handoff_dir: Path, stage: str, prompts: List[str], code_dir: Optional[str]) -> Dict[str, Any]:
+    """Write the host agent's to-do list and stop: no report until every answer is in."""
+    lines = [
+        f"# Agent tasks: {stage}",
+        "",
+        "Spawn one fresh subagent per prompt below, in parallel. Give each subagent the whole prompt file.",
+        "Each subagent must inspect the real product with its own tools before answering"
+        + (f" (code: `{code_dir}`)." if code_dir else "."),
+        "Each subagent writes ONLY the JSON object the prompt asks for to the response path.",
+        "When every response file exists, re-run the same product-orchestra command.",
+        "",
+        "| Prompt | Write response to |",
+        "|---|---|",
+    ]
+    for name in prompts:
+        lines.append(f"| `{handoff_dir / (name + '_prompt.md')}` | `{handoff_dir / (name + '_response.json')}` |")
+    tasks = handoff_dir / "AGENT_TASKS.md"
+    write_text_file(tasks, "\n".join(lines) + "\n")
+    return {"status": "awaiting_agent", "stage": stage, "pending": prompts, "tasks_file": str(tasks), "output_dir": str(out)}
+
+
 def run_product_evaluation(
     dossier_dir: str | Path,
     template: str | Path = "ga_launch",
     output_dir: Optional[str | Path] = None,
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "api",
+    model_name: Optional[str] = None,
     reflection_model_name: Optional[str] = None,
     provider: Optional[str] = None,
     max_reflections: int = 2,
     max_workers: int = 4,
     perspectives: Optional[List[str]] = None,
+    code_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Run the full 5-step ProductOrchestra pipeline on one product dossier."""
+    """Run the full pipeline on one product dossier.
+
+    mode="api": every stage calls the configured LLM.
+    mode="handoff": writes prompts for the host agent's subagents and returns
+    {"status": "awaiting_agent", ...} until all persona and refuter answers exist.
+    """
     t_start = time.time()
     time_log: Dict[str, float] = {}
 
@@ -130,6 +158,10 @@ def run_product_evaluation(
         handoff_dir=handoff_dir,
     )
     time_log["PerspectiveTestingOrchestrator"] = round(time.time() - t2, 3)
+    requested = [p for p in (perspectives or list(ALL_PERSPECTIVES)) if p in ALL_PERSPECTIVES]
+    pending_povs = [p for p in requested if p not in perspective_reports]
+    if pending_povs:
+        return _awaiting_agent(out, handoff_dir, "persona reviews", pending_povs, code_dir)
 
     # Step 4: CalibrationRefinementAgent + Ensemble ReleaseBoardReview Loop
     t3 = time.time()
@@ -138,7 +170,7 @@ def run_product_evaluation(
         "dossier_dir": str(Path(dossier_dir).resolve()),
         "template_id": template_id,
         "mode": mode,
-        "model_name": model_name if mode == "api" else ("agent-handoff" if mode == "handoff" else "deterministic-local-engine"),
+        "model_name": "agent-handoff" if mode == "handoff" else (model_name or f"{provider or 'auto'} default"),
         "generated_at": utc_now_iso(),
         "source_files": dossier["all_source_refs"],
     }
@@ -163,6 +195,12 @@ def run_product_evaluation(
         max_workers=max_workers,
     )
     time_log["CalibrationRefinementAgent"] = round(time.time() - t3, 3)
+    pending_refuters = report.get("refuter_summary", {}).get("pending", [])
+    if pending_refuters:
+        safe = ["refuter_" + "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in fid) for fid in pending_refuters]
+        return _awaiting_agent(out, handoff_dir, "adversarial refuters", safe, code_dir)
+    if handoff_dir:
+        (handoff_dir / "AGENT_TASKS.md").unlink(missing_ok=True)
 
     # Optional benchmark scoring if ground_truth_defects.json exists in dossier
     gt_path = Path(dossier_dir) / "ground_truth_defects.json"
@@ -201,6 +239,7 @@ def run_product_evaluation(
         write_json_file(out / "schema_warnings.json", schema_errors)
 
     return {
+        "status": "complete",
         "output_dir": str(out),
         "decision": report["executive_verdict"]["decision"],
         "product_readiness_score": report["executive_verdict"]["product_readiness_score"],
@@ -217,8 +256,8 @@ def run_batch_evaluations(
     root_dossiers_dir: str | Path,
     output_dir: str | Path,
     template: str | Path = "ga_launch",
-    mode: str = "offline",
-    model_name: str = "gemini-2.5-pro",
+    mode: str = "api",
+    model_name: Optional[str] = None,
     provider: Optional[str] = None,
     max_reflections: int = 2,
     max_workers: int = 2,
@@ -254,6 +293,8 @@ def run_batch_evaluations(
                 provider=provider,
                 max_reflections=max_reflections,
             )
+            if res["status"] != "complete":
+                return {"id": dossier_path.name, "status": res["status"], "tasks_file": res["tasks_file"]}
             return {
                 "id": dossier_path.name,
                 "status": "success",
