@@ -1,0 +1,5 @@
+# Zero required runtime dependencies — ProductOrchestra runs on pure Python 3.10+ stdlib.
+# No UI server, no Streamlit, no extra setup required.
+#
+# Optional extra for headless browser screenshots & mobile overflow checks:
+# playwright>=1.45

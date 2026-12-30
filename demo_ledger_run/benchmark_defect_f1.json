@@ -1,0 +1,50 @@
+{
+  "ground_truth_total": 5,
+  "matched_count": 5,
+  "missed_count": 0,
+  "recall": 1.0,
+  "precision": 0.474,
+  "f1": 0.643,
+  "matched": [
+    {
+      "gt_id": "LDG-01",
+      "title": "Non-idempotent payout endpoint allows duplicate payouts",
+      "matched_by": [
+        "ENG-01"
+      ]
+    },
+    {
+      "gt_id": "LDG-02",
+      "title": "Workspace/RBAC API key isolation check",
+      "matched_by": [
+        "SEC-01"
+      ]
+    },
+    {
+      "gt_id": "LDG-03",
+      "title": "Outbound webhook SSRF validation pending",
+      "matched_by": [
+        "SEC-03"
+      ]
+    },
+    {
+      "gt_id": "LDG-04",
+      "title": "Error responses omit RFC 9457 and X-Request-Id",
+      "matched_by": [
+        "ENG-02",
+        "ENG-03",
+        "UX-02"
+      ]
+    },
+    {
+      "gt_id": "LDG-05",
+      "title": "Rollback drill & SLO load test incomplete",
+      "matched_by": [
+        "QA-01",
+        "QA-02",
+        "USR-05"
+      ]
+    }
+  ],
+  "missed": []
+}

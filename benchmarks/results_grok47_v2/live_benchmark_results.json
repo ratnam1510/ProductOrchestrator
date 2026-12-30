@@ -1,0 +1,159 @@
+{
+  "benchmark": "ProductTestingBench-v1-LIVE",
+  "provider": "grok_cli",
+  "model_name": "grok-4.7",
+  "cases": [
+    "carecopilot_clinic"
+  ],
+  "summary": {
+    "grok_po_full": {
+      "recall": 0.857,
+      "precision": 0.528,
+      "f1": 0.653,
+      "p0_recall": 1.0,
+      "citation_validity": 1.0,
+      "evidence_coverage": 1.0,
+      "avg_depth": 10.0,
+      "avg_board_quality": 6.0,
+      "avg_user_archetypes": 5.0,
+      "gate_accuracy": 1.0
+    },
+    "grok_no_refinement": {
+      "recall": 0.857,
+      "precision": 0.528,
+      "f1": 0.653,
+      "p0_recall": 1.0,
+      "citation_validity": 1.0,
+      "evidence_coverage": 1.0,
+      "avg_depth": 10.0,
+      "avg_board_quality": 6.0,
+      "avg_user_archetypes": 5.0,
+      "gate_accuracy": 1.0
+    },
+    "grok_pm_only": {
+      "recall": 0.286,
+      "precision": 0.4,
+      "f1": 0.333,
+      "p0_recall": 0.5,
+      "citation_validity": 1.0,
+      "evidence_coverage": 1.0,
+      "avg_depth": 1.43,
+      "avg_board_quality": 1.43,
+      "avg_user_archetypes": 0.0,
+      "gate_accuracy": 1.0
+    },
+    "grok_eng_only": {
+      "recall": 0.429,
+      "precision": 0.6,
+      "f1": 0.5,
+      "p0_recall": 0.5,
+      "citation_validity": 1.0,
+      "evidence_coverage": 1.0,
+      "avg_depth": 1.43,
+      "avg_board_quality": 1.43,
+      "avg_user_archetypes": 0.0,
+      "gate_accuracy": 1.0
+    },
+    "offline_po": {
+      "recall": 1.0,
+      "precision": 0.684,
+      "f1": 0.813,
+      "p0_recall": 1.0,
+      "citation_validity": 1.0,
+      "evidence_coverage": 1.0,
+      "avg_depth": 8.7,
+      "avg_board_quality": 9.0,
+      "avg_user_archetypes": 4.0,
+      "gate_accuracy": 1.0
+    }
+  },
+  "per_case": [
+    {
+      "id": "carecopilot_clinic",
+      "split": "held_out",
+      "template": "ai_agent_product",
+      "expected_decision": "BLOCK",
+      "systems": {
+        "grok_po_full": {
+          "decision": "BLOCK",
+          "decision_match": true,
+          "canonical_findings": 36,
+          "recall": 0.857,
+          "precision": 0.528,
+          "f1": 0.653,
+          "p0_recall": 1.0,
+          "citation_validity": 1.0,
+          "evidence_coverage": 1.0,
+          "avg_depth": 10.0,
+          "user_archetypes": 5,
+          "board_quality": 6.0,
+          "latency_sec": 1624.02,
+          "tensions": 2,
+          "merged_dupes": 20,
+          "refinement_outcomes": [
+            "BASELINE",
+            "ACCEPTED_NEUTRAL_IMPROVEMENT"
+          ],
+          "v0_quality": 6.0,
+          "v_final_quality": 6.0
+        },
+        "grok_no_refinement": {
+          "decision": "BLOCK",
+          "decision_match": true,
+          "canonical_findings": 36,
+          "recall": 0.857,
+          "precision": 0.528,
+          "f1": 0.653,
+          "p0_recall": 1.0,
+          "citation_validity": 1.0,
+          "evidence_coverage": 1.0,
+          "avg_depth": 10.0,
+          "user_archetypes": 5,
+          "board_quality": 6.0
+        },
+        "grok_pm_only": {
+          "decision": "BLOCK",
+          "decision_match": true,
+          "canonical_findings": 5,
+          "recall": 0.286,
+          "precision": 0.4,
+          "f1": 0.333,
+          "p0_recall": 0.5,
+          "citation_validity": 1.0,
+          "evidence_coverage": 1.0,
+          "avg_depth": 1.43,
+          "user_archetypes": 0,
+          "board_quality": 1.43
+        },
+        "grok_eng_only": {
+          "decision": "BLOCK",
+          "decision_match": true,
+          "canonical_findings": 5,
+          "recall": 0.429,
+          "precision": 0.6,
+          "f1": 0.5,
+          "p0_recall": 0.5,
+          "citation_validity": 1.0,
+          "evidence_coverage": 1.0,
+          "avg_depth": 1.43,
+          "user_archetypes": 0,
+          "board_quality": 1.43
+        },
+        "offline_po": {
+          "decision": "BLOCK",
+          "decision_match": true,
+          "canonical_findings": 19,
+          "recall": 1.0,
+          "precision": 0.684,
+          "f1": 0.813,
+          "p0_recall": 1.0,
+          "citation_validity": 1.0,
+          "evidence_coverage": 1.0,
+          "avg_depth": 8.7,
+          "user_archetypes": 4,
+          "board_quality": 9.0
+        }
+      }
+    }
+  ]
+}

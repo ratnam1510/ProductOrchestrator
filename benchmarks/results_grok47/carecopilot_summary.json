@@ -1,0 +1,171 @@
+{
+  "dedup_stats": {
+    "raw_count": 93,
+    "canonical_count": 65,
+    "merged_duplicates": 28,
+    "multi_pov_clusters": 16
+  },
+  "tensions": [
+    {
+      "id": "TEN-01",
+      "title": "Security Friction vs. Fast First-Run Activation",
+      "perspectives": [
+        "security_privacy",
+        "user"
+      ],
+      "linked_findings": [
+        "SEC-02",
+        "SEC-03",
+        "SEC-04",
+        "SEC-06",
+        "USR-02",
+        "USR-10",
+        "USR-14"
+      ],
+      "tradeoff": "Stronger auth/authorization and confirmation gates protect enterprise trust, while extra steps slow novice activation.",
+      "recommended_resolution": "Use progressive security: frictionless sandbox/read-only trial with step-up auth/confirmation before destructive or external actions."
+    },
+    {
+      "id": "TEN-03",
+      "title": "AI Automation Speed vs. Human-in-the-Loop Reliability",
+      "perspectives": [
+        "product_manager",
+        "qa_sre"
+      ],
+      "linked_findings": [
+        "PM-01",
+        "PM-02",
+        "PM-04",
+        "PM-07",
+        "QA-01",
+        "QA-02",
+        "QA-07",
+        "QA-08"
+      ],
+      "tradeoff": "Aggressive automation drives headline value, while unverified AI actions amplify customer-trust and incident blast radius.",
+      "recommended_resolution": "Gate irreversible actions behind confidence thresholds and explicit one-click human approval with deterministic fallbacks."
+    },
+    {
+      "id": "TEN-05",
+      "title": "Monetization / Paywall Transparency vs. Trial Conversion",
+      "perspectives": [
+        "product_manager",
+        "user"
+      ],
+      "linked_findings": [
+        "PM-05",
+        "PM-09",
+        "USR-10",
+        "USR-11",
+        "USR-13",
+        "USR-18"
+      ],
+      "tradeoff": "Early gating captures expansion revenue, while opaque limits and missing exports trigger skeptical-buyer churn.",
+      "recommended_resolution": "Publish clear usage meters, 80%/100% soft warnings, self-serve export, and predictable overage caps before launch."
+    }
+  ],
+  "review_v0": {
+    "Decision": "BLOCK",
+    "Overall": 5,
+    "Confidence": 3,
+    "Coverage": 2,
+    "Evidence_Grounding": 2,
+    "Actionability": 3,
+    "Severity_Calibration": 2,
+    "Reproducibility": 3,
+    "Persona_Fidelity": 3,
+    "Risk_Blindspots": 3
+  },
+  "comparison_rows": [
+    {
+      "label": "grok47_po_full (7 POV)",
+      "active": 65,
+      "recall": 0.857,
+      "p0_recall": 1.0,
+      "precision": 0.431,
+      "f1": 0.573,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 9.98,
+      "user_archetypes": 5,
+      "verified": 10,
+      "dossier_gap": 43,
+      "hypothesis": 12
+    },
+    {
+      "label": "grok47_pm_only",
+      "active": 9,
+      "recall": 0.571,
+      "p0_recall": 1.0,
+      "precision": 0.333,
+      "f1": 0.421,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 1.43,
+      "user_archetypes": 0,
+      "verified": 1,
+      "dossier_gap": 8,
+      "hypothesis": 0
+    },
+    {
+      "label": "grok47_eng_only",
+      "active": 17,
+      "recall": 0.714,
+      "p0_recall": 1.0,
+      "precision": 0.588,
+      "f1": 0.645,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 1.43,
+      "user_archetypes": 0,
+      "verified": 2,
+      "dossier_gap": 13,
+      "hypothesis": 2
+    },
+    {
+      "label": "grok47_sec_only",
+      "active": 17,
+      "recall": 0.571,
+      "p0_recall": 1.0,
+      "precision": 0.471,
+      "f1": 0.516,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 1.43,
+      "user_archetypes": 0,
+      "verified": 1,
+      "dossier_gap": 12,
+      "hypothesis": 4
+    },
+    {
+      "label": "grok47_user_only",
+      "active": 18,
+      "recall": 0.714,
+      "p0_recall": 0.5,
+      "precision": 0.333,
+      "f1": 0.455,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 1.4,
+      "user_archetypes": 5,
+      "verified": 6,
+      "dossier_gap": 9,
+      "hypothesis": 3
+    },
+    {
+      "label": "offline_po_full (7 POV)",
+      "active": 19,
+      "recall": 1.0,
+      "p0_recall": 1.0,
+      "precision": 0.684,
+      "f1": 0.813,
+      "cite_validity": 1.0,
+      "ev_coverage": 1.0,
+      "depth": 8.7,
+      "user_archetypes": 4,
+      "verified": 3,
+      "dossier_gap": 8,
+      "hypothesis": 8
+    }
+  ]
+}

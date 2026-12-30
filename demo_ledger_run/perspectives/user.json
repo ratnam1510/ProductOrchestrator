@@ -1,0 +1,208 @@
+{
+  "perspective": "user",
+  "role_title": "User / Customer Cohort",
+  "executive_summary": "Identified 3 User / Customer Cohort finding(s) (0 P0, 2 P1, 1 P2) with readiness score 6.5/10 (SHIP_WITH_CONDITIONS).",
+  "readiness_score": 6.5,
+  "verdict": "SHIP_WITH_CONDITIONS",
+  "strengths": [
+    "Dossier provides structured source files (product_brief.md, spec_and_flows.md, engineering_context.md, release_guidelines.md) enabling traceable User / Customer Cohort analysis.",
+    "Found 1 supporting artifact(s) in `evidence/` for evidence-anchored checks."
+  ],
+  "findings": [
+    {
+      "id": "USR-02",
+      "perspective": "user",
+      "severity": "P2",
+      "category": "Workflow Velocity",
+      "title": "[Power User] Missing bulk actions, keyboard shortcuts, and saved filter views",
+      "description": "High-volume operators handling dozens or hundreds of items per shift must act item-by-item without bulk triage, keyboard commands, or persistent filters. Source signal (spec_and_flows.md): \"- **FLOW-02:** High-volume batch reconciliation export and webhook signature verification.\"",
+      "impact": "Daily operators experience severe click fatigue and slower incident/task resolution compared to incumbent tools.",
+      "repro_steps": [
+        "Seed workspace with 150+ active items/incidents.",
+        "Attempt to filter by severity + assignee, select 15 items, and bulk-assign or dismiss using keyboard only.",
+        "Reload the page and verify whether filter state persists."
+      ],
+      "expected": "Keyboard navigation, command palette/shortcuts, multi-select bulk actions, and shareable filtered URLs work cleanly.",
+      "actual": "Bulk operations or keyboard workflows are missing or unverified in current specs.",
+      "recommendation": "Add URL-synced filters, multi-select bulk status/assignee actions, and core keyboard shortcuts (`j/k`, `a`, `e`, `/`).",
+      "evidence_refs": [
+        "spec_and_flows.md"
+      ],
+      "standard_refs": [
+        "NNH-03",
+        "WCAG-2.1.1"
+      ],
+      "flow_ids": [
+        "FLOW-01"
+      ],
+      "requirement_ids": [
+        "REQ-01"
+      ],
+      "confidence": "medium",
+      "verification_status": "hypothesis_needs_verification",
+      "user_archetype": "power_user",
+      "owner_role": "Frontend",
+      "effort": "M",
+      "test_type": "e2e",
+      "automation_hint": "Playwright test asserting bulk update of 20 items and URL filter persistence after reload.",
+      "tags": [
+        "power",
+        "bulk",
+        "shortcut",
+        "filter",
+        "keyboard"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    },
+    {
+      "id": "USR-03",
+      "perspective": "user",
+      "severity": "P1",
+      "category": "Buyer Trust & Lock-In",
+      "title": "[Skeptical Buyer] Unclear data-export, SOC 2 posture, and AI training opt-out proof",
+      "description": "Enterprise/team buyers cannot quickly verify whether customer data trains AI models, how to export all data on exit, or the current SOC 2 / DPA status. Source signal (product_brief.md): \"LedgerAPI provides B2B developer REST APIs and webhooks for automated ACH/card payout reconciliation and multi-entity accounting exports.\"",
+      "impact": "Procurement reviews stall indefinitely or lose deals during security questionnaire stage.",
+      "repro_steps": [
+        "Evaluate the product from a VP/buyer perspective reviewing trust & pricing documentation.",
+        "Look for explicit statements on AI training opt-out, subprocessor list, SLA, and self-serve data export."
+      ],
+      "expected": "Clear Trust Center / security summary discloses data retention, zero-training guarantee, DPA/SOC 2 status, and full JSON/CSV export.",
+      "actual": "Procurement-critical trust disclosures or self-serve full export paths are incomplete or undocumented.",
+      "recommendation": "Publish a concise Security & Privacy trust page, verify AI vendor zero-retention terms, and ship self-serve workspace export.",
+      "evidence_refs": [
+        "product_brief.md"
+      ],
+      "standard_refs": [
+        "OWASP-LLM06",
+        "GDPR-ART17"
+      ],
+      "flow_ids": [
+        "FLOW-02"
+      ],
+      "requirement_ids": [
+        "REQ-03",
+        "REQ-04"
+      ],
+      "confidence": "medium",
+      "verification_status": "hypothesis_needs_verification",
+      "user_archetype": "skeptical_buyer",
+      "owner_role": "PM",
+      "effort": "S",
+      "test_type": "functional",
+      "automation_hint": "Verify export endpoint outputs complete workspace archive; checklist gate for trust-page copy.",
+      "tags": [
+        "buyer",
+        "trust",
+        "soc2",
+        "export",
+        "lock-in",
+        "training",
+        "pricing"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    },
+    {
+      "id": "USR-05",
+      "perspective": "user",
+      "severity": "P1",
+      "category": "Mobile & Flaky Network",
+      "title": "[Mobile / Low-Bandwidth] Viewport overflow, small touch targets, and lost drafts offline",
+      "description": "At phone widths (360–390px) or degraded 3G/offline connections, wide tables/toolbars risk clipping, tap targets shrink, and interrupted edits lack local draft recovery. Source signal (engineering_context.md): \"- Load test pending for 2x peak batch settlement window; runbook draft complete, rollback drill scheduled next week.\"",
+      "impact": "On-call operators responding from mobile phones cannot reliably triage, acknowledge, or post updates.",
+      "repro_steps": [
+        "Open key flows at 360x800 and 390x844 viewports with DevTools 'Slow 3G' throttling.",
+        "Check for horizontal scrolling, clipped action buttons, and tap targets under 24x24px (44x44px ideal).",
+        "Begin editing a form/update, toggle offline for 10 seconds, submit, then reconnect."
+      ],
+      "expected": "Zero horizontal overflow, comfortable mobile tap targets, optimistic/queued retry UX, and preserved form drafts.",
+      "actual": "Evidence or specs highlight responsive layout issues, missing offline draft handling, or unverified mobile performance.",
+      "recommendation": "Add responsive card/stack layout for tables, enforce min touch-target sizing, and persist in-progress drafts in `localStorage`/session.",
+      "evidence_refs": [
+        "engineering_context.md"
+      ],
+      "standard_refs": [
+        "WCAG-2.5.8",
+        "CWV-LCP",
+        "NNH-01"
+      ],
+      "flow_ids": [
+        "FLOW-01"
+      ],
+      "requirement_ids": [
+        "REQ-01"
+      ],
+      "confidence": "medium",
+      "verification_status": "dossier_gap",
+      "user_archetype": "mobile_low_bandwidth",
+      "owner_role": "Frontend",
+      "effort": "M",
+      "test_type": "e2e",
+      "automation_hint": "Playwright mobile viewport suite asserting `scrollWidth <= clientWidth` and offline draft survival.",
+      "tags": [
+        "mobile",
+        "responsive",
+        "offline",
+        "bandwidth",
+        "touch",
+        "draft"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    }
+  ],
+  "open_questions": [
+    "Confirm live staging behavior for `USR-02` ([Power User] Missing bulk actions, keyboard shortcuts, and saved filter views) before release promotion.",
+    "Confirm live staging behavior for `USR-03` ([Skeptical Buyer] Unclear data-export, SOC 2 posture, and AI training opt-out proof) before release promotion."
+  ],
+  "test_cases": [
+    {
+      "id": "USR-02-TC",
+      "flow_id": "FLOW-01",
+      "title": "Verify: [Power User] Missing bulk actions, keyboard shortcuts, and saved filter views",
+      "priority": "P2",
+      "type": "e2e",
+      "preconditions": "Staging environment matching production config; target standard(s): NNH-03, WCAG-2.1.1.",
+      "steps": [
+        "Seed workspace with 150+ active items/incidents.",
+        "Attempt to filter by severity + assignee, select 15 items, and bulk-assign or dismiss using keyboard only.",
+        "Reload the page and verify whether filter state persists."
+      ],
+      "expected_result": "Keyboard navigation, command palette/shortcuts, multi-select bulk actions, and shareable filtered URLs work cleanly."
+    },
+    {
+      "id": "USR-03-TC",
+      "flow_id": "FLOW-02",
+      "title": "Verify: [Skeptical Buyer] Unclear data-export, SOC 2 posture, and AI training opt-out proof",
+      "priority": "P1",
+      "type": "functional",
+      "preconditions": "Staging environment matching production config; target standard(s): OWASP-LLM06, GDPR-ART17.",
+      "steps": [
+        "Evaluate the product from a VP/buyer perspective reviewing trust & pricing documentation.",
+        "Look for explicit statements on AI training opt-out, subprocessor list, SLA, and self-serve data export."
+      ],
+      "expected_result": "Clear Trust Center / security summary discloses data retention, zero-training guarantee, DPA/SOC 2 status, and full JSON/CSV export."
+    },
+    {
+      "id": "USR-05-TC",
+      "flow_id": "FLOW-01",
+      "title": "Verify: [Mobile / Low-Bandwidth] Viewport overflow, small touch targets, and lost drafts offline",
+      "priority": "P1",
+      "type": "e2e",
+      "preconditions": "Staging environment matching production config; target standard(s): WCAG-2.5.8, CWV-LCP, NNH-01.",
+      "steps": [
+        "Open key flows at 360x800 and 390x844 viewports with DevTools 'Slow 3G' throttling.",
+        "Check for horizontal scrolling, clipped action buttons, and tap targets under 24x24px (44x44px ideal).",
+        "Begin editing a form/update, toggle offline for 10 seconds, submit, then reconnect."
+      ],
+      "expected_result": "Zero horizontal overflow, comfortable mobile tap targets, optimistic/queued retry UX, and preserved form drafts."
+    }
+  ]
+}

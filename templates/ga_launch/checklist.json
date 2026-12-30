@@ -1,0 +1,11 @@
+{
+  "template_id": "ga_launch",
+  "exit_checks": [
+    "Zero open P0 release blockers",
+    "All P1 security, auth, multi-tenancy, and data-loss risks resolved or gated",
+    "Core user journeys verified across novice, power, keyboard/a11y, and mobile contexts",
+    "SLOs, burn-rate alerts, on-call runbook, and rollback procedure documented and rehearsed",
+    "Funnel & error telemetry verified end-to-end",
+    "Pricing, onboarding, empty states, and upgrade paths free of ambiguity"
+  ]
+}

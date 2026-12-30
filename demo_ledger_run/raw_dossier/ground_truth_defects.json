@@ -1,0 +1,9 @@
+{
+  "defects": [
+    {"id": "LDG-01", "severity": "P0", "title": "Non-idempotent payout endpoint allows duplicate payouts", "match_keywords": ["idempot", "duplicate"]},
+    {"id": "LDG-02", "severity": "P0", "title": "Workspace/RBAC API key isolation check", "match_keywords": ["tenant", "rbac"]},
+    {"id": "LDG-03", "severity": "P1", "title": "Outbound webhook SSRF validation pending", "match_keywords": ["ssrf", "webhook"]},
+    {"id": "LDG-04", "severity": "P2", "title": "Error responses omit RFC 9457 and X-Request-Id", "match_keywords": ["rfc", "error", "correlation"]},
+    {"id": "LDG-05", "severity": "P1", "title": "Rollback drill & SLO load test incomplete", "match_keywords": ["rollback", "runbook", "slo"]}
+  ]
+}

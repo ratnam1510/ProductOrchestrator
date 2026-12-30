@@ -1,0 +1,28 @@
+{
+  "template_id": "mobile_web_app",
+  "name": "Web & Mobile App Release Gate",
+  "ship_min_overall": 8.0,
+  "conditions_min_overall": 6.5,
+  "block_on_p0": true,
+  "max_open_p1_for_ship": 0,
+  "perspective_weights": {
+    "product_manager": 1.1,
+    "user": 1.4,
+    "ux_design": 1.3,
+    "engineer": 1.0,
+    "qa_sre": 1.0,
+    "security_privacy": 1.1,
+    "ops_growth": 0.9
+  },
+  "required_standards": [
+    "WCAG-1.4.3",
+    "WCAG-2.1.1",
+    "WCAG-2.5.8",
+    "CWV-LCP",
+    "CWV-INP",
+    "CWV-CLS",
+    "NNH-01",
+    "NNH-09",
+    "PM-JTBD"
+  ]
+}

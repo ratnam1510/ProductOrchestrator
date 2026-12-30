@@ -1,0 +1,81 @@
+[
+  {
+    "label": "v0",
+    "round": 0,
+    "overall": 9.0,
+    "decision": "BLOCK",
+    "outcome": "BASELINE",
+    "worklog": {
+      "actions_taken": [
+        "Initial ensemble ReleaseBoardReview baseline."
+      ]
+    }
+  },
+  {
+    "label": "v1",
+    "round": 1,
+    "overall": 9.0,
+    "decision": "BLOCK",
+    "accept": true,
+    "outcome": "ACCEPTED_NEUTRAL_IMPROVEMENT",
+    "overall_before": 9.0,
+    "overall_after": 9.0,
+    "total_gain": 1.0,
+    "total_drop": 0.0,
+    "deltas": {
+      "Coverage": 0.0,
+      "Evidence_Grounding": 0.0,
+      "Actionability": 0.0,
+      "Severity_Calibration": 0.0,
+      "Reproducibility": 1.0,
+      "Persona_Fidelity": 0.0,
+      "Risk_Blindspots": 0.0
+    },
+    "worklog": {
+      "addressed_weaknesses": [
+        "Tightened finding reproducibility, automation hints, and requirement traceability."
+      ],
+      "calibrated_findings": [
+        "OPS-02: tightened metadata/traceability/repro",
+        "OPS-03: tightened metadata/traceability/repro"
+      ],
+      "added_automation_hints": [],
+      "actions_taken": [
+        "Verified 4 inter-perspective tension(s).",
+        "Calibrated 2 canonical finding(s)."
+      ]
+    }
+  },
+  {
+    "label": "v2",
+    "round": 2,
+    "overall": 9.0,
+    "decision": "BLOCK",
+    "accept": true,
+    "outcome": "ACCEPTED_NEUTRAL_IMPROVEMENT",
+    "overall_before": 9.0,
+    "overall_after": 9.0,
+    "total_gain": 0.0,
+    "total_drop": 0.0,
+    "deltas": {
+      "Coverage": 0.0,
+      "Evidence_Grounding": 0.0,
+      "Actionability": 0.0,
+      "Severity_Calibration": 0.0,
+      "Reproducibility": 0.0,
+      "Persona_Fidelity": 0.0,
+      "Risk_Blindspots": 0.0
+    },
+    "worklog": {
+      "addressed_weaknesses": [
+        "Tightened finding reproducibility, automation hints, and requirement traceability."
+      ],
+      "calibrated_findings": [],
+      "added_automation_hints": [],
+      "actions_taken": [
+        "Verified 4 inter-perspective tension(s).",
+        "Calibrated 0 canonical finding(s)."
+      ]
+    }
+  }
+]

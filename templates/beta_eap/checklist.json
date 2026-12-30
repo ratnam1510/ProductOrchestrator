@@ -1,0 +1,9 @@
+{
+  "template_id": "beta_eap",
+  "exit_checks": [
+    "Zero open P0 security or data-loss issues",
+    "Opt-in feature flag and instant kill switch enabled",
+    "In-product feedback channel wired to triage queue",
+    "Known limitations disclosed clearly to Beta cohort"
+  ]
+}

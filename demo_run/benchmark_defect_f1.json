@@ -1,0 +1,97 @@
+{
+  "ground_truth_total": 12,
+  "matched_count": 12,
+  "missed_count": 0,
+  "recall": 1.0,
+  "precision": 0.519,
+  "f1": 0.683,
+  "matched": [
+    {
+      "gt_id": "GT-01",
+      "title": "Non-idempotent webhook ingestion creates duplicates",
+      "matched_by": [
+        "ENG-01"
+      ]
+    },
+    {
+      "gt_id": "GT-02",
+      "title": "Cross-tenant RBAC/RLS isolation unverified",
+      "matched_by": [
+        "SEC-01"
+      ]
+    },
+    {
+      "gt_id": "GT-03",
+      "title": "Indirect prompt injection from untrusted alerts",
+      "matched_by": [
+        "SEC-02",
+        "QA-03"
+      ]
+    },
+    {
+      "gt_id": "GT-04",
+      "title": "Outbound webhook SSRF exposure",
+      "matched_by": [
+        "SEC-03"
+      ]
+    },
+    {
+      "gt_id": "GT-05",
+      "title": "LLM timeout and malformed JSON causes 500s",
+      "matched_by": [
+        "ENG-02",
+        "UX-02"
+      ]
+    },
+    {
+      "gt_id": "GT-06",
+      "title": "Tail latency p95/p99 exceeds 400ms SLO",
+      "matched_by": [
+        "QA-01"
+      ]
+    },
+    {
+      "gt_id": "GT-07",
+      "title": "Mobile overflow and lost offline drafts",
+      "matched_by": [
+        "USR-05"
+      ]
+    },
+    {
+      "gt_id": "GT-08",
+      "title": "Keyboard focus trap / missing ARIA labels",
+      "matched_by": [
+        "USR-04"
+      ]
+    },
+    {
+      "gt_id": "GT-09",
+      "title": "Missing destructive confirmation on status publish",
+      "matched_by": [
+        "UX-01"
+      ]
+    },
+    {
+      "gt_id": "GT-10",
+      "title": "Session revocation missing after member removal",
+      "matched_by": [
+        "SEC-05"
+      ]
+    },
+    {
+      "gt_id": "GT-11",
+      "title": "Opaque pricing overage and missing quota warnings",
+      "matched_by": [
+        "PM-01"
+      ]
+    },
+    {
+      "gt_id": "GT-12",
+      "title": "Unredacted PII/tokens in raw webhook logs",
+      "matched_by": [
+        "SEC-04"
+      ]
+    }
+  ],
+  "missed": []
+}

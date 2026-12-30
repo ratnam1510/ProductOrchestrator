@@ -1,0 +1,18 @@
+{
+  "template_id": "api_platform",
+  "name": "API / SDK / Platform Release Gate",
+  "ship_min_overall": 8.0,
+  "conditions_min_overall": 6.5,
+  "block_on_p0": true,
+  "max_open_p1_for_ship": 0,
+  "perspective_weights": {
+    "product_manager": 0.9,
+    "user": 1.1,
+    "ux_design": 0.6,
+    "engineer": 1.4,
+    "qa_sre": 1.3,
+    "security_privacy": 1.4,
+    "ops_growth": 0.9
+  },
+  "required_standards": ["OWASP-A01", "OWASP-A04", "RFC-9457", "ISO25010-REL", "SRE-SLO"]
+}

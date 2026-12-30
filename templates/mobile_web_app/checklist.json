@@ -1,0 +1,9 @@
+{
+  "template_id": "mobile_web_app",
+  "exit_checks": [
+    "Core Web Vitals meet Good thresholds at p75 (LCP<=2.5s, INP<=200ms, CLS<=0.1)",
+    "WCAG 2.2 AA contrast, keyboard navigation, focus visibility, and 24px+ touch targets verified",
+    "Mobile 360px/390px layout free of horizontal overflow and obscured controls",
+    "Empty, loading, offline, and error states guide clear recovery"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "template_id": "beta_eap",
+  "name": "Beta / Early Access Program Gate",
+  "ship_min_overall": 7.0,
+  "conditions_min_overall": 5.5,
+  "block_on_p0": true,
+  "max_open_p1_for_ship": 3,
+  "perspective_weights": {
+    "product_manager": 1.1,
+    "user": 1.3,
+    "ux_design": 0.9,
+    "engineer": 1.1,
+    "qa_sre": 0.9,
+    "security_privacy": 1.2,
+    "ops_growth": 0.9
+  },
+  "required_standards": ["OWASP-A01", "ISO25010-REL", "NNH-01", "PM-JTBD", "PM-TELEMETRY"]
+}

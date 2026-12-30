@@ -1,0 +1,263 @@
+{
+  "perspective": "product_manager",
+  "role_title": "Product Manager",
+  "executive_summary": "Identified 4 Product Manager finding(s) (0 P0, 2 P1, 2 P2) with readiness score 6.1/10 (SHIP_WITH_CONDITIONS).",
+  "readiness_score": 6.1,
+  "verdict": "SHIP_WITH_CONDITIONS",
+  "strengths": [
+    "Dossier provides structured source files (product_brief.md, spec_and_flows.md, engineering_context.md, release_guidelines.md) enabling traceable Product Manager analysis.",
+    "Found 3 supporting artifact(s) in `evidence/` for evidence-anchored checks."
+  ],
+  "findings": [
+    {
+      "id": "PM-01",
+      "perspective": "product_manager",
+      "severity": "P1",
+      "category": "Pricing & Quota Transparency",
+      "title": "Opaque pricing overage behavior and missing soft quota warnings",
+      "description": "Commercial tier/quota mechanics appear in the dossier without explicit pre-limit warning thresholds (e.g., 80%/100%) or guaranteed overage handling. Source signal (spec_and_flows.md): \"- **FLOW-05:** Billing plan upgrade, quota hit, self-serve export, and admin security/SSO settings.\"",
+      "impact": "Unexpected hard blocks or surprise invoices reduce activation, erode buyer trust, and drive immediate churn or support escalations.",
+      "repro_steps": [
+        "Inspect pricing/quota definitions across `product_brief.md` and `spec_and_flows.md`.",
+        "Trigger a workspace reaching 80% and 100% of its monthly quota or AI-token allowance.",
+        "Verify whether users receive an in-app warning, grace buffer, and transparent upgrade path."
+      ],
+      "expected": "Users see clear usage meters, receive 80%/100% warnings, and never lose in-flight work on quota exhaustion.",
+      "actual": "Quota warning thresholds, soft-cap grace behavior, and overage UX are omitted or ambiguous in the dossier.",
+      "recommendation": "Define explicit 80%/100% alerts, non-destructive soft caps for active workflows, and transparent pricing copy before GA.",
+      "evidence_refs": [
+        "spec_and_flows.md"
+      ],
+      "standard_refs": [
+        "PM-JTBD",
+        "NNH-01"
+      ],
+      "flow_ids": [
+        "FLOW-05"
+      ],
+      "requirement_ids": [
+        "REQ-01"
+      ],
+      "confidence": "medium",
+      "verification_status": "hypothesis_needs_verification",
+      "user_archetype": "",
+      "owner_role": "PM",
+      "effort": "S",
+      "test_type": "functional",
+      "automation_hint": "Playwright E2E seeding workspace at 80%/100% quota asserting banner, upgrade CTA, and preserved draft state.",
+      "tags": [
+        "pricing",
+        "quota",
+        "overage",
+        "upgrade",
+        "billing"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    },
+    {
+      "id": "PM-02",
+      "perspective": "product_manager",
+      "severity": "P1",
+      "category": "Activation & Empty States",
+      "title": "New-workspace empty state lacks guided Time-to-First-Value path",
+      "description": "First-time setup requires integrations or data ingestion before users experience core value, with incomplete empty-state guidance or sample-data preview. Source signal (evidence/ux_walkthrough_notes.md): \"- First-time novice testers paused on \"Dedupe Window\" and \"Escalation Policy ARN\" jargon during empty-state onboarding with no sample data.\"",
+      "impact": "High Day-0 drop-off for self-serve signups unable to connect production integrations during evaluation.",
+      "repro_steps": [
+        "Create a brand-new workspace with zero connected integrations or records.",
+        "Observe the landing screen and count steps required to see the core product output.",
+        "Attempt to explore using demo/sample data without OAuth admin credentials."
+      ],
+      "expected": "A guided checklist plus safe sandbox/sample dataset delivers the core 'aha moment' within 3 minutes.",
+      "actual": "Dossier flags onboarding friction or lacks a non-blocked zero-integration preview path.",
+      "recommendation": "Ship an interactive sample-data mode and concise 3-step onboarding checklist with progress indicator.",
+      "evidence_refs": [
+        "evidence/ux_walkthrough_notes.md",
+        "spec_and_flows.md"
+      ],
+      "standard_refs": [
+        "PM-JTBD",
+        "NNH-02"
+      ],
+      "flow_ids": [
+        "FLOW-01"
+      ],
+      "requirement_ids": [
+        "REQ-01"
+      ],
+      "confidence": "high",
+      "verification_status": "verified_evidence",
+      "user_archetype": "",
+      "owner_role": "PM",
+      "effort": "M",
+      "test_type": "usability",
+      "automation_hint": "Track `signup_completed -> first_value_reached` funnel event; Playwright test on fresh empty tenant.",
+      "tags": [
+        "onboarding",
+        "activation",
+        "empty state",
+        "first-time"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    },
+    {
+      "id": "PM-03",
+      "perspective": "product_manager",
+      "severity": "P2",
+      "category": "AI Value Calibration",
+      "title": "AI automation success metrics lack human-override and accuracy targets",
+      "description": "AI-assisted workflows are core to the product promise, but explicit customer-facing accuracy targets, confidence display, and override SLAs are incomplete. Source signal (product_brief.md): \"- AI accuracy target: TBD (no formal numeric precision/recall release gate agreed yet).\"",
+      "impact": "Over-promising automation without visible quality guardrails risks rapid customer disillusionment after early false positives.",
+      "repro_steps": [
+        "Review `product_brief.md` AI value claims alongside `spec_and_flows.md` acceptance criteria.",
+        "Check for numeric offline-eval thresholds (precision/recall/groundedness) and manual override flow.",
+        "Verify whether users can see why the AI suggested an action or severity."
+      ],
+      "expected": "Measurable AI quality thresholds, visible confidence cues, and instant one-click override are part of GA criteria.",
+      "actual": "AI quality gates or confidence transparency expectations are under-specified in product acceptance criteria.",
+      "recommendation": "Add measurable eval release gates, show rationale/confidence inline, and track override rate as a north-star quality KPI.",
+      "evidence_refs": [
+        "product_brief.md"
+      ],
+      "standard_refs": [
+        "NIST-AI-RMF",
+        "PM-TELEMETRY"
+      ],
+      "flow_ids": [
+        "FLOW-03"
+      ],
+      "requirement_ids": [
+        "REQ-03"
+      ],
+      "confidence": "medium",
+      "verification_status": "dossier_gap",
+      "user_archetype": "",
+      "owner_role": "PM",
+      "effort": "M",
+      "test_type": "analytics",
+      "automation_hint": "Golden eval dataset CI gate asserting >=target precision/groundedness and logging `ai_override_clicked` events.",
+      "tags": [
+        "ai",
+        "confidence",
+        "override",
+        "hallucination",
+        "eval"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    },
+    {
+      "id": "PM-04",
+      "perspective": "product_manager",
+      "severity": "P2",
+      "category": "Release Telemetry & KPIs",
+      "title": "Missing end-to-end event taxonomy linking launch KPIs to feature flags",
+      "description": "Launch goals reference adoption or retention, yet several critical funnel steps lack explicit event names, properties, or dashboard owners. Source signal (product_brief.md): \"## Goals & Success Metrics (KPIs)\"",
+      "impact": "Post-launch blind spots prevent detecting activation regressions or deciding when to roll back/iterate.",
+      "repro_steps": [
+        "Cross-check every success metric in `product_brief.md` against instrumentation noted in `engineering_context.md`.",
+        "Confirm event schemas include tenant_id, role, plan_tier, and feature_flag_variant (without PII)."
+      ],
+      "expected": "100% of release KPIs map to verified events and live dashboards prior to GA.",
+      "actual": "Telemetry mapping is partial or missing explicit event schema verification.",
+      "recommendation": "Publish a minimal tracking plan for activation, core workflow completion, errors, and AI override rate; verify in staging.",
+      "evidence_refs": [
+        "product_brief.md"
+      ],
+      "standard_refs": [
+        "PM-TELEMETRY"
+      ],
+      "flow_ids": [
+        "FLOW-01"
+      ],
+      "requirement_ids": [
+        "REQ-01"
+      ],
+      "confidence": "medium",
+      "verification_status": "hypothesis_needs_verification",
+      "user_archetype": "",
+      "owner_role": "PM",
+      "effort": "S",
+      "test_type": "analytics",
+      "automation_hint": "Automated event-schema assertion verifying required properties fire during Playwright smoke suite.",
+      "tags": [
+        "telemetry",
+        "kpi",
+        "funnel",
+        "analytics"
+      ],
+      "is_fallback": false,
+      "duplicate_of": "",
+      "cluster_id": "",
+      "corroborated_by": []
+    }
+  ],
+  "open_questions": [
+    "Confirm live staging behavior for `PM-01` (Opaque pricing overage behavior and missing soft quota warnings) before release promotion.",
+    "Confirm live staging behavior for `PM-04` (Missing end-to-end event taxonomy linking launch KPIs to feature flags) before release promotion."
+  ],
+  "test_cases": [
+    {
+      "id": "PM-01-TC",
+      "flow_id": "FLOW-05",
+      "title": "Verify: Opaque pricing overage behavior and missing soft quota warnings",
+      "priority": "P1",
+      "type": "functional",
+      "preconditions": "Staging environment matching production config; target standard(s): PM-JTBD, NNH-01.",
+      "steps": [
+        "Inspect pricing/quota definitions across `product_brief.md` and `spec_and_flows.md`.",
+        "Trigger a workspace reaching 80% and 100% of its monthly quota or AI-token allowance.",
+        "Verify whether users receive an in-app warning, grace buffer, and transparent upgrade path."
+      ],
+      "expected_result": "Users see clear usage meters, receive 80%/100% warnings, and never lose in-flight work on quota exhaustion."
+    },
+    {
+      "id": "PM-02-TC",
+      "flow_id": "FLOW-01",
+      "title": "Verify: New-workspace empty state lacks guided Time-to-First-Value path",
+      "priority": "P1",
+      "type": "usability",
+      "preconditions": "Staging environment matching production config; target standard(s): PM-JTBD, NNH-02.",
+      "steps": [
+        "Create a brand-new workspace with zero connected integrations or records.",
+        "Observe the landing screen and count steps required to see the core product output.",
+        "Attempt to explore using demo/sample data without OAuth admin credentials."
+      ],
+      "expected_result": "A guided checklist plus safe sandbox/sample dataset delivers the core 'aha moment' within 3 minutes."
+    },
+    {
+      "id": "PM-03-TC",
+      "flow_id": "FLOW-03",
+      "title": "Verify: AI automation success metrics lack human-override and accuracy targets",
+      "priority": "P2",
+      "type": "analytics",
+      "preconditions": "Staging environment matching production config; target standard(s): NIST-AI-RMF, PM-TELEMETRY.",
+      "steps": [
+        "Review `product_brief.md` AI value claims alongside `spec_and_flows.md` acceptance criteria.",
+        "Check for numeric offline-eval thresholds (precision/recall/groundedness) and manual override flow.",
+        "Verify whether users can see why the AI suggested an action or severity."
+      ],
+      "expected_result": "Measurable AI quality thresholds, visible confidence cues, and instant one-click override are part of GA criteria."
+    },
+    {
+      "id": "PM-04-TC",
+      "flow_id": "FLOW-01",
+      "title": "Verify: Missing end-to-end event taxonomy linking launch KPIs to feature flags",
+      "priority": "P2",
+      "type": "analytics",
+      "preconditions": "Staging environment matching production config; target standard(s): PM-TELEMETRY.",
+      "steps": [
+        "Cross-check every success metric in `product_brief.md` against instrumentation noted in `engineering_context.md`.",
+        "Confirm event schemas include tenant_id, role, plan_tier, and feature_flag_variant (without PII)."
+      ],
+      "expected_result": "100% of release KPIs map to verified events and live dashboards prior to GA."
+    }
+  ]
+}

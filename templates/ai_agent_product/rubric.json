@@ -1,0 +1,26 @@
+{
+  "template_id": "ai_agent_product",
+  "name": "AI / LLM / Agentic Product Gate",
+  "ship_min_overall": 8.2,
+  "conditions_min_overall": 6.8,
+  "block_on_p0": true,
+  "max_open_p1_for_ship": 0,
+  "perspective_weights": {
+    "product_manager": 1.0,
+    "user": 1.2,
+    "ux_design": 1.0,
+    "engineer": 1.2,
+    "qa_sre": 1.2,
+    "security_privacy": 1.5,
+    "ops_growth": 0.9
+  },
+  "required_standards": [
+    "OWASP-LLM01",
+    "OWASP-LLM06",
+    "NIST-AI-RMF",
+    "OWASP-A01",
+    "OWASP-A04",
+    "SRE-SLO",
+    "NNH-01"
+  ]
+}

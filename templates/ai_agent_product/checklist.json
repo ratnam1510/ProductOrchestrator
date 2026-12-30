@@ -1,0 +1,10 @@
+{
+  "template_id": "ai_agent_product",
+  "exit_checks": [
+    "Prompt injection red-team checks pass against untrusted inputs",
+    "Human approval required for irreversible/high-impact AI actions",
+    "Model training opt-out & data retention terms verified",
+    "Offline eval suite covers accuracy, grounding, refusal, and drift",
+    "Graceful fallback on LLM timeout, 429, or malformed structured output"
+  ]
+}

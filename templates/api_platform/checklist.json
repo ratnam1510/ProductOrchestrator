@@ -1,0 +1,10 @@
+{
+  "template_id": "api_platform",
+  "exit_checks": [
+    "No unversioned breaking changes in request/response schemas",
+    "Idempotency keys supported on retried mutating endpoints",
+    "Rate limit headers and 429 retry guidance documented",
+    "RFC 9457-aligned errors with correlation IDs",
+    "Webhook signatures and replay protection enforced"
+  ]
+}
