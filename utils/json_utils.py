@@ -98,3 +98,14 @@ def parse_worklog_and_payload(text: str) -> dict[str, Any]:
     else:
         result["payload"] = parse_json_from_response(text)
     return result
+
+
+def load_agent_response(path) -> Any:
+    """Read a host-agent answer file. Tolerates code fences and prose around the JSON.
+    Returns None when the file is missing or holds no parseable JSON object (still pending)."""
+    from pathlib import Path as _P
+    p = _P(path)
+    if not p.is_file():
+        return None
+    parsed = parse_json_from_response(p.read_text(encoding="utf-8", errors="replace"))
+    return parsed if isinstance(parsed, dict) else None

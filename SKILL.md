@@ -44,5 +44,8 @@ Give the decision (`SHIP` / `SHIP_WITH_CONDITIONS` / `BLOCK`), the P0 blockers, 
 ## Rules for every subagent
 
 - Tag each finding `verified_evidence`, `dossier_gap`, or `hypothesis_needs_verification`.
+- Cite evidence as `file:line` and copy a short exact quote into `evidence_quotes`, so refuters see the right part of the file.
+- Real problems beyond the 5-finding limit go in `additional_issues`. They appear in the report, so nothing is dropped silently.
+- Refuters: an excerpt marked `PARTIAL` is cut. Open the full file before deciding, and never `KILL` over text you couldn't see.
 - Never invent metrics, quotes, or standard IDs. Cite only the standard IDs listed in the prompt.
 - An open P0 always means `BLOCK`. The CLI enforces this, so there's no point arguing it down.

@@ -263,6 +263,12 @@ def format_terminal_summary(result: Dict[str, Any], report: Dict[str, Any]) -> s
         lines.append(
             f"Refuter     : {r_sum['checked']} checked -> {r_sum.get('killed', 0)} killed, {r_sum.get('downgraded', 0)} downgraded, {r_sum.get('kept', 0)} kept"
         )
+    oi = report.get("open_items") or {}
+    if oi.get("additional_issues") or oi.get("open_questions"):
+        lines.append(
+            f"Also raised: {len(oi.get('additional_issues', []))} other issue(s) beyond the finding limit, "
+            f"{len(oi.get('open_questions', []))} open question(s) (see report section 5)"
+        )
     if report.get("refuter_kill_list"):
         lines.append("\nRefuter Kill List:")
         for k in report["refuter_kill_list"][:6]:

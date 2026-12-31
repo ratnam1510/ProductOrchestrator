@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -36,11 +37,10 @@ from methods.prompts.refinement_agent import (
 from schemas.contracts import REVIEW_AXES, SEVERITIES, SEVERITY_LABELS
 from utils.common_utils import (
     combined_dossier_text,
-    load_json_file,
     write_json_file,
     write_text_file,
 )
-from utils.json_utils import parse_worklog_and_payload
+from utils.json_utils import load_agent_response, parse_worklog_and_payload
 from utils.llm_backend_utils import call_llm
 
 
@@ -316,24 +316,110 @@ def _format_and_gate_audit(
 _SEVERITY_RANK: Dict[str, int] = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
+# Refuter evidence budget: large enough for real files, small enough for one prompt.
+EXCERPT_MAX_FILES = 6
+EXCERPT_FILE_CHARS = 6000
+EXCERPT_TOTAL_CHARS = 20000
+EXCERPT_CONTEXT_LINES = 12
+_REF_WITH_LINES = re.compile(r"^(?P<path>.+?):(?P<start>\d+)(?:-(?P<end>\d+))?$")
+
+
+def _resolve_ref(ref: str, roots: List[Path]) -> Tuple[Optional[Path], List[Tuple[int, int]]]:
+    """Map `file`, `file:12` or `file:12-20` to an existing file and 1-based line spans."""
+    m = _REF_WITH_LINES.match(ref.strip())
+    rel, spans = (m.group("path"), [(int(m.group("start")), int(m.group("end") or m.group("start")))]) if m else (ref.strip(), [])
+    for root in roots:
+        p = root / rel
+        if p.is_file():
+            return p, spans
+    return None, spans
+
+
+def _excerpt_file(rel: str, text: str, spans: List[Tuple[int, int]], quotes: List[str], budget: int) -> str:
+    """Numbered lines around the cited lines/quotes; every cut is marked, never silent."""
+    lines = text.splitlines()
+    n = len(lines)
+    numbered = [f"{i + 1:>5}| {ln}" for i, ln in enumerate(lines)]
+    if len("\n".join(numbered)) <= budget:
+        return f"=== {rel} (complete, {n} lines) ===\n" + "\n".join(numbered)
+
+    anchors = list(spans)
+    for q in quotes:
+        q_low = " ".join(q.lower().split())
+        if len(q_low) < 4:
+            continue
+        for i, ln in enumerate(lines):
+            if q_low[:80] in " ".join(ln.lower().split()):
+                anchors.append((i + 1, i + 1))
+                break
+    if not anchors:
+        anchors = [(1, 1)]  # nothing to anchor on: show the head, and say so
+    windows = sorted((max(1, s - EXCERPT_CONTEXT_LINES), min(n, e + EXCERPT_CONTEXT_LINES)) for s, e in anchors)
+    merged: List[List[int]] = []
+    for s, e in windows:
+        if merged and s <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+
+    out: List[str] = []
+    used = 0
+    shown_to = 0
+    for s, e in merged:
+        if s > shown_to + 1:
+            out.append(f"[... lines {shown_to + 1}-{s - 1} not shown ...]")
+        for i in range(s - 1, e):
+            if used + len(numbered[i]) > budget:
+                out.append(f"[... lines {i + 1}-{n} not shown: excerpt budget reached ...]")
+                return f"=== {rel} (PARTIAL: {n} lines total) ===\n" + "\n".join(out)
+            out.append(numbered[i])
+            used += len(numbered[i]) + 1
+        shown_to = e
+    if shown_to < n:
+        out.append(f"[... lines {shown_to + 1}-{n} not shown ...]")
+    return f"=== {rel} (PARTIAL: {n} lines total) ===\n" + "\n".join(out)
+
+
 def _collect_evidence_excerpt(
     finding: Dict[str, Any],
     dossier: Optional[Dict[str, Any]],
-    max_chars: int = 3500,
 ) -> str:
-    """Gather targeted evidence snippets for one candidate finding without anchor bias."""
+    """Evidence for one refuter: each cited file, cut around the cited lines or quotes."""
     if not dossier:
         return "(No dossier context provided.)"
+    roots = [Path(dossier.get("root", "."))]
+    if dossier.get("code_dir"):
+        roots.append(Path(dossier["code_dir"]))
+    quotes = [str(q) for q in finding.get("evidence_quotes", []) if str(q).strip()]
+    refs = [str(r) for r in finding.get("evidence_refs", [])]
+
+    by_file: Dict[Path, Tuple[str, List[Tuple[int, int]]]] = {}
+    missing: List[str] = []
+    for ref in refs:
+        path, spans = _resolve_ref(ref, roots)
+        if path is None:
+            missing.append(ref)
+            continue
+        rel, prev = by_file.get(path, (ref.split(":")[0], []))
+        by_file[path] = (rel, prev + spans)
+
     chunks: List[str] = []
-    refs = finding.get("evidence_refs", [])
-    root = Path(dossier.get("root", "."))
-    for ref in refs[:4]:
-        p = root / ref
-        if p.exists() and p.is_file() and p.stat().st_size <= 200_000:
-            chunks.append(f"=== {ref} ===\n{p.read_text(encoding='utf-8', errors='replace')[:1400]}")
-    if not chunks:
-        chunks.append(combined_dossier_text(dossier, max_chars=max_chars))
-    return "\n\n".join(chunks)[:max_chars]
+    files = list(by_file.items())
+    per_file = max(1500, min(EXCERPT_FILE_CHARS, EXCERPT_TOTAL_CHARS // max(1, min(len(files), EXCERPT_MAX_FILES))))
+    for path, (rel, spans) in files[:EXCERPT_MAX_FILES]:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        chunks.append(_excerpt_file(rel, text, spans, quotes, per_file))
+    if len(files) > EXCERPT_MAX_FILES:
+        chunks.append("[... evidence files not shown: " + ", ".join(r for _, (r, _) in files[EXCERPT_MAX_FILES:]) + " ...]")
+    if missing:
+        chunks.append("[Cited but not found in this prompt: " + ", ".join(missing) + "]")
+    if not by_file:
+        ctx = combined_dossier_text(dossier, max_chars=EXCERPT_TOTAL_CHARS)
+        note = " (PARTIAL: dossier cut at the excerpt budget)" if len(ctx) >= EXCERPT_TOTAL_CHARS else ""
+        chunks.append(f"=== Dossier context{note} ===\n{ctx}")
+    if quotes:
+        chunks.insert(0, "Quotes the finding relies on:\n" + "\n".join(f"- \"{q}\"" for q in quotes))
+    return "\n\n".join(chunks)
 
 
 def _refute_one_llm(
@@ -430,8 +516,7 @@ def run_adversarial_refuter_pass(
             if idx >= max_handoff_prompts:
                 verdicts[fid] = {"finding_id": fid, "verdict": "KEEP", "new_severity": f.get("severity", "P2"),
                                  "reason": f"Not refuted: over the {max_handoff_prompts}-prompt cap.", "evidence_cited": []}
-            elif resp_path.exists():
-                parsed = load_json_file(resp_path, default={})
+            elif (parsed := load_agent_response(resp_path)) is not None:
                 v = str(parsed.get("verdict", "KEEP")).upper()
                 if v not in {"KILL", "DOWNGRADE", "KEEP"}:
                     v = "KEEP"

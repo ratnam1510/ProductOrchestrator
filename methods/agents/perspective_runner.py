@@ -26,10 +26,10 @@ from schemas.contracts import (
 )
 from utils.common_utils import (
     combined_dossier_text,
-    load_json_file,
     write_json_file,
     write_text_file,
 )
+from utils.json_utils import load_agent_response
 from utils.llm_backend_utils import call_llm
 from utils.dossier_analysis import build_collector_findings
 from utils.standards_kb import get_standards_for_perspective
@@ -94,10 +94,9 @@ class PerspectiveTestingOrchestrator:
                 handoff_dir / f"{perspective}_prompt.md",
                 f"# SYSTEM\n\n{sys_prompt}\n\n# USER\n\n{user_prompt}\n",
             )
-            expected_file = handoff_dir / f"{perspective}_response.json"
-            if not expected_file.exists():
+            report = load_agent_response(handoff_dir / f"{perspective}_response.json")
+            if report is None:
                 return None
-            report = load_json_file(expected_file)
         else:
             res = call_llm(
                 prompt=user_prompt,
@@ -124,7 +123,9 @@ class PerspectiveTestingOrchestrator:
         if report.get("verdict") not in {"SHIP", "SHIP_WITH_CONDITIONS", "BLOCK"}:
             report["verdict"] = "SHIP_WITH_CONDITIONS"
         report.setdefault("strengths", [])
-        report.setdefault("open_questions", [])
+        for key in ("open_questions", "additional_issues"):
+            val = report.get(key)
+            report[key] = [str(x).strip() for x in val if str(x).strip()] if isinstance(val, list) else []
         report.setdefault("test_cases", [])
 
         allowed = set(standards_map.keys())

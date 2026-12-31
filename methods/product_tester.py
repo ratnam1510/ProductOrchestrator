@@ -59,6 +59,7 @@ def _awaiting_agent(out: Path, handoff_dir: Path, stage: str, prompts: List[str]
         + (f" (code: `{code_dir}`)." if code_dir else "."),
         "Each subagent writes ONLY the JSON object the prompt asks for to the response path.",
         "When every response file exists, re-run the same product-orchestra command.",
+        "A listed response file that already exists could not be parsed as JSON: rewrite it.",
         "",
         "| Prompt | Write response to |",
         "|---|---|",
@@ -100,6 +101,7 @@ def run_product_evaluation(
     checklist = load_json_file(tpl_dir / "checklist.json", default={})
 
     dossier = load_dossier(dossier_dir)
+    dossier["code_dir"] = code_dir  # lets refuters open cited source files, not just dossier docs
     out = Path(output_dir) if output_dir else create_log_folder(Path.cwd() / "product_test_runs", prefix=dossier["product_name"].lower().replace(" ", "_")[:24])
     out.mkdir(parents=True, exist_ok=True)
     handoff_dir = (out / "handoff_prompts") if mode == "handoff" else None

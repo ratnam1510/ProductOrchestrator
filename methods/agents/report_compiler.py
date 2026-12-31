@@ -24,6 +24,7 @@ import io
 from pathlib import Path
 from typing import Any, Dict, List
 
+from autoraters.finding_dedup import _jaccard, _tokens
 from schemas.contracts import ALL_PERSPECTIVES, PERSPECTIVE_LABELS, SEVERITIES
 from utils.common_utils import write_json_file, write_text_file
 
@@ -35,6 +36,48 @@ def _esc(val: Any) -> str:
 def _fg(f: Dict[str, Any], key: str, default: Any = "") -> Any:
     val = f.get(key)
     return default if val is None else val
+
+
+# Calibrated on live persona output: every pair at or above this was a true repeat.
+OPEN_ITEM_MERGE_JACCARD = 0.35
+
+
+def collect_open_items(report: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """Each role's extra issues and open questions, with repeats (incl. paraphrases) merged across roles."""
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for key in ("additional_issues", "open_questions"):
+        entries: List[Dict[str, Any]] = []
+        for pov in ALL_PERSPECTIVES:
+            for item in (report.get("perspectives", {}).get(pov) or {}).get(key, []) or []:
+                text = str(item).strip()
+                toks = _tokens(text)
+                if not text:
+                    continue
+                match = next((e for e in entries if e["text"].lower() == text.lower()
+                              or _jaccard(e["_toks"], toks) >= OPEN_ITEM_MERGE_JACCARD), None)
+                if match is None:
+                    entries.append({"text": text, "raised_by": [pov], "_toks": toks})
+                elif pov not in match["raised_by"]:
+                    match["raised_by"].append(pov)
+        out[key] = [{"text": e["text"], "raised_by": e["raised_by"]}
+                    for e in sorted(entries, key=lambda e: -len(e["raised_by"]))]
+    return out
+
+
+def _open_items_markdown(items: Dict[str, List[Dict[str, Any]]]) -> List[str]:
+    lines = ["## 5. Other Issues & Open Questions", ""]
+    for key, title, empty in (
+        ("additional_issues", "### Other issues raised (beyond each role's finding limit; not yet in the backlog)", "- None."),
+        ("open_questions", "### Open questions (need stakeholder or live verification)", "- None."),
+    ):
+        lines.extend([title, ""])
+        for e in items.get(key, []):
+            who = ", ".join(PERSPECTIVE_LABELS.get(p, p) for p in e["raised_by"])
+            lines.append(f"- {e['text']} *({who})*")
+        if not items.get(key):
+            lines.append(empty)
+        lines.append("")
+    return lines
 
 
 def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any]) -> str:
@@ -167,7 +210,9 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
             lines.append("- No findings disproved/killed in this pass.")
         lines.append("")
 
-    lines.extend(["## 5. Perspective-by-Perspective Deep Reviews", ""])
+    lines.extend(_open_items_markdown(collect_open_items(report)))
+
+    lines.extend(["## 6. Perspective-by-Perspective Deep Reviews", ""])
     for pov in ALL_PERSPECTIVES:
         rep = report.get("perspectives", {}).get(pov)
         if not rep:
@@ -199,7 +244,7 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
             ])
 
     lines.extend([
-        "## 6. Requirements Traceability Matrix",
+        "## 7. Requirements Traceability Matrix",
         "",
         "| Req ID | Priority | Requirement | Flows | Findings | Highest Sev | Gate Status |",
         "|---|---|---|---|---|---|---|",
@@ -211,7 +256,7 @@ def compile_markdown_report(report: Dict[str, Any], standards_map: Dict[str, Any
     lines.append("")
 
     lines.extend([
-        "## 7. Verified Standards Referenced",
+        "## 8. Verified Standards Referenced",
         "",
     ])
     used_stds = sorted({s for f in active for s in _fg(f, "standard_refs", [])})
@@ -427,6 +472,16 @@ def compile_html_report(
     r_sum = report.get("refuter_summary") or {}
     k_list = report.get("refuter_kill_list") or []
     refuter_html = ""
+    open_items = collect_open_items(report)
+    open_blocks = []
+    for key, title in (("additional_issues", "Other issues raised (beyond each role&#x27;s finding limit)"),
+                       ("open_questions", "Open questions (need stakeholder or live verification)")):
+        rows = "".join(
+            f'<li>{_esc(e["text"])} <span class="muted">({_esc(", ".join(PERSPECTIVE_LABELS.get(p, p) for p in e["raised_by"]))})</span></li>'
+            for e in open_items[key]
+        ) or '<li class="muted">None.</li>'
+        open_blocks.append(f"<h3>{title} ({len(open_items[key])})</h3><ul>{rows}</ul>")
+    open_items_html = "<section><h2>Other Issues &amp; Open Questions</h2>" + "".join(open_blocks) + "</section>"
     if r_sum.get("checked"):
         k_rows = "".join(
             f'<li><span class="sev sev-{_esc(k.get("severity", "P2"))}">{_esc(k.get("severity", "P2"))}</span> '
@@ -613,6 +668,7 @@ def compile_html_report(
 
   <section><h2>Inter-Perspective Tensions &amp; Trade-Offs</h2>{tensions_html}</section>
   {refuter_html}
+  {open_items_html}
 
   <section><h2>Requirements Traceability Matrix</h2>
     <table><thead><tr><th>Req</th><th>Priority</th><th>Title</th><th>Flows</th><th>Findings</th><th>Highest Sev</th><th>Status</th></tr></thead>
@@ -658,6 +714,7 @@ def compile_all_outputs(
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths: Dict[str, str] = {}
+    report["open_items"] = collect_open_items(report)
     paths["findings_json"] = str(write_json_file(out / "findings.json", report))
     paths["report_md"] = str(write_text_file(out / "final_release_report.md", compile_markdown_report(report, standards_map)))
     paths["report_html"] = str(write_text_file(out / "final_release_report.html", compile_html_report(report, inline_svgs, standards_map=standards_map)))

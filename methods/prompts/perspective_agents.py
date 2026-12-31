@@ -22,6 +22,7 @@ from utils.prompt_utils import (
 PERSPECTIVE_OUTPUT_SCHEMA = """
 ### Signal-over-Noise & Brevity Budget (STRICT)
 - Emit **at most 5** highest-impact findings (up to **6** for `user` to cover all 5 archetypes) and **at most 5** test cases. Quality and precision beat volume — skip minor hypotheticals or adjacent nice-to-haves.
+- If you see more **real, evidenced** problems than the limit allows, do not drop them: put each one in `additional_issues` as one line (the problem plus its evidence ref). Use `open_questions` only for things you could not verify.
 - Do **NOT** invent failure modes absent from the dossier (e.g., do not claim HTTP 429 handling is a P0 if no API quota/rate-limit exists in the docs; if something is truly unverified yet plausible, mark it `hypothesis_needs_verification` at P2 max).
 - Cite **ONLY** exact `REQ-*` / `FLOW-*` IDs present in the provided `REQUIREMENTS` / `CRITICAL JOURNEYS` lists. Leave `requirement_ids`/`flow_ids` empty if none match.
 - Keep `description`, `impact`, `expected`, `actual`, and `recommendation` crisp (**1–2 sentences each**).
@@ -55,7 +56,8 @@ Return ONLY a single valid JSON object:
       "expected": "What should happen according to spec/standard",
       "actual": "What is observed or omitted in dossier/evidence",
       "recommendation": "Specific, minimal, verifiable fix",
-      "evidence_refs": ["spec_and_flows.md"],
+      "evidence_refs": ["file or file:line, e.g. spec_and_flows.md:14 or src/api.py:120-134"],
+      "evidence_quotes": ["Short exact text copied from the evidence that proves this finding"],
       "standard_refs": ["IDs ONLY from provided standards_map.json"],
       "flow_ids": ["FLOW-01"],
       "requirement_ids": ["REQ-01"],
@@ -70,6 +72,7 @@ Return ONLY a single valid JSON object:
     }
   ],
   "open_questions": ["Questions requiring stakeholder/live verification"],
+  "additional_issues": ["Real problem beyond the finding limit: one line + evidence ref"],
   "test_cases": [
     {
       "id": "<PREFIX>-TC-01",

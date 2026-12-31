@@ -212,7 +212,7 @@ def normalize_finding(
     f["expected"] = str(f.get("expected") or "Behavior matches documented specification and applicable standards.")
     f["actual"] = str(f.get("actual") or "Gap or defect noted; verify in target environment.")
     f["recommendation"] = str(f.get("recommendation") or "Investigate and remediate with an automated regression check.")
-    for list_key in ("evidence_refs", "standard_refs", "flow_ids", "requirement_ids", "tags", "corroborated_by"):
+    for list_key in ("evidence_refs", "evidence_quotes", "standard_refs", "flow_ids", "requirement_ids", "tags", "corroborated_by"):
         val = f.get(list_key)
         f[list_key] = [str(x) for x in val] if isinstance(val, list) else []
     if allowed_standard_ids is not None:

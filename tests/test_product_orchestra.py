@@ -73,7 +73,25 @@ def fake_persona_response(prompt: str) -> dict:
                     for i, a in enumerate(USER_ARCHETYPES, 1)]
     else:
         findings = [{"id": f"{pov[:2].upper()}-1", "severity": "P0" if pov == "security_privacy" else "P2", "title": f"{pov} issue", "standard_refs": ["OWASP-A01", "BOGUS-1"]}]
-    return {"perspective": pov, "readiness_score": 6, "findings": findings}
+    return {
+        "perspective": pov, "readiness_score": 6, "findings": findings,
+        # Same extra issue from several roles (must merge); one role-specific question.
+        "additional_issues": {
+            "user": ["Dashboard shows the wrong open-incident count (evidence/ux_walkthrough_notes.md)"],
+            "ux_design": ["Dashboard shows the wrong open-incident count (evidence/ux_walkthrough_notes.md)"],
+            "qa_sre": ["The dashboard open-incident count is wrong compared to the list (ux_walkthrough_notes.md)"],  # paraphrase
+            "engineer": ["Webhook retries have no dead-letter queue"],  # distinct, must stay separate
+        }.get(pov, []),
+        "open_questions": [{
+            "product_manager": "Which plan includes the AI triage quota?",
+            "user": "Can novices find the sample incident without help?",
+            "ux_design": "Does the empty queue state explain next steps?",
+            "engineer": "Is the payout write wrapped in one transaction?",
+            "qa_sre": "What p99 latency target applies to triage?",
+            "security_privacy": "Are workspace tokens rotated after offboarding?",
+            "ops_growth": "Who owns the launch status page?",
+        }[pov]],
+    }
 
 
 def fake_call_llm(prompt, model_name=None, system_instruction="", **kwargs):
@@ -521,6 +539,25 @@ class TestEndToEndPipeline(unittest.TestCase):
             depth = evaluate_perspective_depth(report["perspectives"])
             self.assertEqual(depth["perspectives_present"], 7)
 
+    def test_open_items_reach_every_report_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "open_items"
+            with mock_llm():
+                res = run_target_evaluation(str(SAMPLE_PULSEBOARD), output_dir=out_dir, mode="api", max_reflections=0)
+            rep = load_json_file(out_dir / "findings.json")
+            issues = rep["open_items"]["additional_issues"]
+            self.assertEqual(len(issues), 2)  # three roles (one paraphrase) merge; the distinct one stays
+            self.assertEqual(issues[0]["raised_by"], ["user", "ux_design", "qa_sre"])
+            self.assertEqual(issues[1]["raised_by"], ["engineer"])
+            self.assertEqual(len(rep["open_items"]["open_questions"]), 7)
+            md = (out_dir / "final_release_report.md").read_text()
+            html_txt = (out_dir / "final_release_report.html").read_text()
+            for text in (md, html_txt):
+                self.assertIn("wrong open-incident count", text)
+                self.assertIn("Is the payout write wrapped in one transaction?", text)
+            self.assertIn("## 5. Other Issues & Open Questions", md)
+            self.assertIn("2 other issue(s) beyond the finding limit", res["summary_text"])
+
     def test_handoff_waits_for_agent_then_compiles(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "handoff_run"
@@ -536,9 +573,18 @@ class TestEndToEndPipeline(unittest.TestCase):
             for pov in ALL_PERSPECTIVES:
                 prompt = (h / f"{pov}_prompt.md").read_text()
                 (h / f"{pov}_response.json").write_text(json.dumps(fake_persona_response(prompt)))
+            # Agents often wrap JSON in a code fence; that must still count as answered.
+            ux = (h / "ux_design_response.json").read_text()
+            (h / "ux_design_response.json").write_text("Here is my review:\n```json\n" + ux + "\n```\n")
             # Partial finding with a fake standard ref must be normalized, not crash.
             (h / "product_manager_response.json").write_text(json.dumps(
                 {"findings": [{"id": "PM-99", "severity": "P0", "title": "Partial handoff item", "standard_refs": ["FAKE-001"]}]}))
+
+            # Unparseable answers stay pending instead of crashing the run.
+            (h / "engineer_response.json").write_text("not json at all")
+            self.assertEqual(run()["pending"], ["engineer"])
+            prompt = (h / "engineer_prompt.md").read_text()
+            (h / "engineer_response.json").write_text(json.dumps(fake_persona_response(prompt)))
 
             # Step 2: refuter prompts, one per finding.
             r2 = run()
@@ -767,6 +813,34 @@ class TestZeroConfigAutoRunner(unittest.TestCase):
             self.assertEqual(res["decision"], "BLOCK")
             # Raw secret must NEVER leak into report artifacts
             self.assertNotIn(fake_key, (out / "final_release_report.md").read_text())
+
+    def test_refuter_excerpt_reaches_late_proof_and_marks_cuts(self) -> None:
+        from methods.agents.refinement_agent import _collect_evidence_excerpt
+        from methods.prompts.refinement_agent import REFUTER_SYSTEM_PROMPT
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            filler = [f"Walkthrough note {i}: screen loads fine." for i in range(1, 400)]
+            filler[349] = "Note 350: Incidents tab badge says 12 but the list shows 9."
+            (root / "notes.md").write_text("\n".join(filler))
+            (root / "short.md").write_text("tiny file\nsecond line")
+            dossier = {"root": str(root)}
+
+            by_line = _collect_evidence_excerpt({"evidence_refs": ["notes.md:350"]}, dossier)
+            self.assertIn("badge says 12", by_line)
+            self.assertIn("PARTIAL", by_line)
+            self.assertIn("[... lines 1-337 not shown ...]", by_line)
+
+            by_quote = _collect_evidence_excerpt({"evidence_refs": ["notes.md"], "evidence_quotes": ["badge says 12 but the list shows 9"]}, dossier)
+            self.assertIn("  350| Note 350", by_quote)
+
+            no_anchor = _collect_evidence_excerpt({"evidence_refs": ["notes.md"]}, dossier)
+            self.assertNotIn("badge says 12", no_anchor)
+            self.assertIn("not shown", no_anchor)  # cut is announced, never silent
+
+            whole = _collect_evidence_excerpt({"evidence_refs": ["short.md", "gone.md"]}, dossier)
+            self.assertIn("short.md (complete, 2 lines)", whole)
+            self.assertIn("Cited but not found in this prompt: gone.md", whole)
+        self.assertIn("never choose `KILL` because of missing", REFUTER_SYSTEM_PROMPT)
 
     def test_adversarial_refuter_kills_disproved_and_downgrades_overstated(self) -> None:
         from methods.agents.refinement_agent import run_adversarial_refuter_pass

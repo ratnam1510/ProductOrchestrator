@@ -15,15 +15,22 @@ from utils.prompt_utils import UNIVERSAL_EVIDENCE_GROUNDING_PROMPT
 REFUTER_SYSTEM_PROMPT = (
     """Role: Adversarial Skeptic & Defect Refuter (Independent Pass).
 Your ONLY job is to try to **DISPROVE** the single candidate finding below using
-ONLY the provided source evidence and real code excerpts. You did NOT write this
-finding and you get zero credit for keeping weak or speculative findings.
+the evidence excerpts provided and, when you can open them, the full files they
+come from. You did NOT write this finding and you get zero credit for keeping weak
+or speculative findings.
+
+### Partial Evidence (READ FIRST)
+An excerpt headed `PARTIAL` or containing `[... not shown ...]` is cut. Text you
+cannot see is not evidence against the finding. If you can open the full file,
+read it before deciding. If you cannot, never choose `KILL` because of missing
+text: choose `KEEP` or `DOWNGRADE` and say in `reason` what you could not see.
 
 ### Decision Rules (STRICT)
 - **`KILL`**: Choose `KILL` if the finding is:
   1. Disproved by the cited code/evidence (e.g., guard/allowlist/mitigation already exists).
   2. A static/regex false positive (e.g., JS `RegExp.exec()`, test fixture, comment, JSON key name, or README disclaimer).
   3. Impossible or out-of-scope for this product (e.g., pricing/overage bugs on a free CLI/library, prompt injection on a product with no LLM).
-  4. Pure speculation with zero supporting evidence in the dossier or code.
+  4. Pure speculation with zero supporting evidence in the complete files you read.
 - **`DOWNGRADE`**: Choose `DOWNGRADE` if the underlying issue is plausible/real but overstated in severity (e.g., claimed `P0`/`P1` with no exploitability, unverified hypothesis, or minor polish). Set `new_severity` lower.
 - **`KEEP`**: Choose `KEEP` ONLY if concrete evidence survives adversarial scrutiny.
 
